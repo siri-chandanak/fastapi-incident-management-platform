@@ -15,7 +15,14 @@ from sqlalchemy.pool import NullPool
 from incident_platform.config import get_redis_settings, get_settings
 from incident_platform.db.session import get_db_session
 from incident_platform.main import create_app
-from incident_platform.models import PasswordResetToken, User
+from incident_platform.models import (
+    Attachment,
+    Comment,
+    Incident,
+    PasswordResetToken,
+    StatusHistory,
+    User,
+)
 
 TEST_DATABASE_NAME = "incident_test_db"
 
@@ -26,7 +33,9 @@ def anyio_backend() -> str:
 
 
 @pytest.fixture
-async def registration_context() -> AsyncIterator[
+async def registration_context(
+    cleanup_test_accounts,
+) -> AsyncIterator[
     tuple[
         AsyncClient,
         async_sessionmaker[AsyncSession],
@@ -86,17 +95,13 @@ async def registration_context() -> AsyncIterator[
         finally:
             app.dependency_overrides.clear()
 
-            async with session_factory() as session, session.begin():
-                # Step 9.14:
-                # Delete dependent password reset tokens first.
-                await session.execute(
-                    delete(PasswordResetToken).where(
-                        PasswordResetToken.user_id.in_(select(User.id).where(User.email == email))
-                    )
-                )
-
-                # Delete only the temporary test user.
-                await session.execute(delete(User).where(User.email == email))
+            # Step 11:
+            # Clean up incidents, dependent records,
+            # password reset tokens, and the test user.
+            await cleanup_test_accounts(
+                session_factory,
+                [email],
+            )
 
     finally:
         await engine.dispose()
@@ -118,3 +123,41 @@ def isolate_rate_limit_namespace(
 
     finally:
         get_redis_settings.cache_clear()
+
+
+@pytest.fixture
+def cleanup_test_accounts():
+
+    async def cleanup(
+        session_factory,
+        emails: list[str],
+    ) -> None:
+
+        async with session_factory.begin() as session:
+            database_name = await session.scalar(text("SELECT current_database()"))
+
+            assert database_name == "incident_test_db"
+
+            user_ids = select(User.id).where(User.email.in_(emails))
+
+            incident_ids = select(Incident.id).where(Incident.reporter_id.in_(user_ids))
+
+            await session.execute(
+                delete(StatusHistory).where(StatusHistory.incident_id.in_(incident_ids))
+            )
+
+            await session.execute(delete(Comment).where(Comment.incident_id.in_(incident_ids)))
+
+            await session.execute(
+                delete(Attachment).where(Attachment.incident_id.in_(incident_ids))
+            )
+
+            await session.execute(delete(Incident).where(Incident.reporter_id.in_(user_ids)))
+
+            await session.execute(
+                delete(PasswordResetToken).where(PasswordResetToken.user_id.in_(user_ids))
+            )
+
+            await session.execute(delete(User).where(User.email.in_(emails)))
+
+    return cleanup

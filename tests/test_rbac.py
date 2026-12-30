@@ -4,7 +4,6 @@ import os
 import pytest
 import pytest_asyncio
 from sqlalchemy import (
-    delete,
     func,
     select,
     update,
@@ -38,6 +37,7 @@ INCIDENT_PAYLOAD = {
 @pytest_asyncio.fixture
 async def rbac_context(
     registration_context,
+    cleanup_test_accounts,
 ):
 
     client, session_factory, base_email = registration_context
@@ -105,8 +105,10 @@ async def rbac_context(
         )
 
     finally:
-        async with session_factory.begin() as session:
-            await session.execute(delete(User).where(User.email.in_(list(emails.values()))))
+        await cleanup_test_accounts(
+            session_factory,
+            list(emails.values()),
+        )
 
 
 async def test_unauthenticated_requests_rejected(
@@ -346,7 +348,12 @@ async def test_incident_ownership_isolation(
 
     assert engineer_list.status_code == 200
 
-    assert len(engineer_list.json()) == 2
+    returned_ids = {incident["id"] for incident in engineer_list.json()}
+
+    assert {
+        reporter_incident.json()["id"],
+        admin_incident.json()["id"],
+    }.issubset(returned_ids)
 
 
 async def test_incident_modification_permissions(

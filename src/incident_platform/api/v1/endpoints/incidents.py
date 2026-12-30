@@ -1,32 +1,17 @@
-from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from fastapi import (
-    APIRouter,
-    Query,
-    Request,
-    Response,
-    status,
-)
+from fastapi import APIRouter, Query, Response, status
 
 from incident_platform.api.dependencies import (
     AdministratorUser,
     CurrentUser,
+    IncidentServiceDependency,
 )
 from incident_platform.core.enums import (
     IncidentSeverity,
     IncidentStatus,
 )
-from incident_platform.core.exceptions import (
-    ForbiddenError,
-    ResourceNotFoundError,
-)
-from incident_platform.core.permissions import (
-    can_edit_incident,
-    can_view_incident,
-)
-from incident_platform.models import User
 from incident_platform.schemas.error import ErrorResponse
 from incident_platform.schemas.incident import (
     IncidentCreate,
@@ -46,47 +31,6 @@ router = APIRouter(
 )
 
 
-def get_store(
-    request: Request,
-) -> dict[UUID, IncidentResponse]:
-
-    return request.app.state.incidents
-
-
-def get_visible_incident(
-    incidents: dict[UUID, IncidentResponse],
-    incident_id: UUID,
-    user: User,
-) -> IncidentResponse:
-
-    incident = incidents.get(incident_id)
-
-    if incident is None:
-        raise ResourceNotFoundError("Incident not found")
-
-    if not can_view_incident(
-        user,
-        reporter_id=incident.reporter_id,
-    ):
-        raise ResourceNotFoundError("Incident not found")
-
-    return incident
-
-
-def require_incident_edit_permission(
-    user: User,
-    incident: IncidentResponse,
-) -> None:
-
-    if not can_edit_incident(
-        user,
-        reporter_id=incident.reporter_id,
-        assignee_id=incident.assignee_id,
-        status=incident.status,
-    ):
-        raise ForbiddenError("You cannot modify this incident")
-
-
 @router.post(
     "",
     response_model=IncidentResponse,
@@ -94,42 +38,23 @@ def require_incident_edit_permission(
 )
 async def create_incident(
     payload: IncidentCreate,
-    request: Request,
     user: CurrentUser,
+    service: IncidentServiceDependency,
 ) -> IncidentResponse:
 
-    incidents = get_store(request)
-
-    now = datetime.now(UTC)
-
-    incident = IncidentResponse(
-        id=uuid4(),
-        title=payload.title,
-        description=payload.description,
-        severity=payload.severity,
-        status=IncidentStatus.OPEN,
-        reporter_id=user.id,
-        assignee_id=None,
-        created_at=now,
-        updated_at=now,
+    return await service.create_incident(
+        actor_id=user.id,
+        payload=payload,
     )
 
-    incidents[incident.id] = incident
 
-    return incident
-
-
-@router.get(
-    "",
-    response_model=list[IncidentResponse],
-)
 @router.get(
     "",
     response_model=list[IncidentResponse],
 )
 async def list_incidents(
-    request: Request,
     user: CurrentUser,
+    service: IncidentServiceDependency,
     severity: IncidentSeverity | None = None,
     incident_status: Annotated[
         IncidentStatus | None,
@@ -139,30 +64,13 @@ async def list_incidents(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[IncidentResponse]:
 
-    incidents = [
-        incident
-        for incident in get_store(request).values()
-        if can_view_incident(
-            user,
-            reporter_id=incident.reporter_id,
-        )
-    ]
-
-    if severity is not None:
-        incidents = [incident for incident in incidents if incident.severity == severity]
-
-    if incident_status is not None:
-        incidents = [incident for incident in incidents if incident.status == incident_status]
-
-    incidents.sort(
-        key=lambda incident: (
-            incident.created_at,
-            incident.id,
-        ),
-        reverse=True,
+    return await service.list_incidents(
+        actor_id=user.id,
+        severity=severity,
+        incident_status=incident_status,
+        limit=limit,
+        offset=offset,
     )
-
-    return incidents[offset : offset + limit]
 
 
 @router.get(
@@ -171,14 +79,13 @@ async def list_incidents(
 )
 async def get_incident(
     incident_id: UUID,
-    request: Request,
     user: CurrentUser,
+    service: IncidentServiceDependency,
 ) -> IncidentResponse:
 
-    return get_visible_incident(
-        get_store(request),
-        incident_id,
-        user,
+    return await service.get_incident(
+        actor_id=user.id,
+        incident_id=incident_id,
     )
 
 
@@ -189,33 +96,15 @@ async def get_incident(
 async def replace_incident(
     incident_id: UUID,
     payload: IncidentCreate,
-    request: Request,
     user: CurrentUser,
+    service: IncidentServiceDependency,
 ) -> IncidentResponse:
 
-    incidents = get_store(request)
-
-    existing = get_visible_incident(
-        incidents,
-        incident_id,
-        user,
+    return await service.replace_incident(
+        actor_id=user.id,
+        incident_id=incident_id,
+        payload=payload,
     )
-
-    require_incident_edit_permission(
-        user,
-        existing,
-    )
-
-    updated = existing.model_copy(
-        update={
-            **payload.model_dump(),
-            "updated_at": datetime.now(UTC),
-        }
-    )
-
-    incidents[incident_id] = updated
-
-    return updated
 
 
 @router.patch(
@@ -225,37 +114,15 @@ async def replace_incident(
 async def update_incident(
     incident_id: UUID,
     payload: IncidentUpdate,
-    request: Request,
     user: CurrentUser,
+    service: IncidentServiceDependency,
 ) -> IncidentResponse:
 
-    incidents = get_store(request)
-
-    existing = get_visible_incident(
-        incidents,
-        incident_id,
-        user,
+    return await service.update_incident(
+        actor_id=user.id,
+        incident_id=incident_id,
+        payload=payload,
     )
-
-    require_incident_edit_permission(
-        user,
-        existing,
-    )
-
-    changes = payload.model_dump(
-        exclude_unset=True,
-    )
-
-    updated = existing.model_copy(
-        update={
-            **changes,
-            "updated_at": datetime.now(UTC),
-        }
-    )
-
-    incidents[incident_id] = updated
-
-    return updated
 
 
 @router.delete(
@@ -264,19 +131,14 @@ async def update_incident(
 )
 async def delete_incident(
     incident_id: UUID,
-    request: Request,
     administrator: AdministratorUser,
+    service: IncidentServiceDependency,
 ) -> Response:
 
-    incidents = get_store(request)
-
-    get_visible_incident(
-        incidents,
-        incident_id,
-        administrator,
+    await service.delete_incident(
+        actor_id=administrator.id,
+        incident_id=incident_id,
     )
-
-    del incidents[incident_id]
 
     return Response(
         status_code=status.HTTP_204_NO_CONTENT,

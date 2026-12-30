@@ -1,0 +1,303 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from incident_platform.core.enums import (
+    IncidentSeverity,
+    IncidentStatus,
+    UserRole,
+)
+from incident_platform.core.exceptions import (
+    ForbiddenError,
+    ResourceNotFoundError,
+    UnauthorizedError,
+)
+from incident_platform.core.permissions import (
+    can_delete_incident,
+    can_edit_incident,
+    can_view_incident,
+)
+from incident_platform.models import (
+    Incident,
+    StatusHistory,
+    User,
+)
+from incident_platform.repositories.incident import (
+    IncidentRepository,
+)
+from incident_platform.repositories.user import UserRepository
+from incident_platform.schemas.incident import (
+    IncidentCreate,
+    IncidentResponse,
+    IncidentUpdate,
+)
+
+
+class IncidentService:
+    def __init__(
+        self,
+        session: AsyncSession,
+        repository: IncidentRepository,
+    ) -> None:
+
+        self._session = session
+        self._repository = repository
+        self._users = UserRepository(session)
+
+    async def _get_actor(
+        self,
+        actor_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> User:
+
+        user = await self._users.get_by_id_fresh(
+            actor_id,
+            for_update=for_update,
+        )
+
+        if user is None or not user.is_active:
+            raise UnauthorizedError("Invalid or inactive account")
+
+        return user
+
+    @staticmethod
+    def _reporter_scope(
+        user: User,
+    ) -> UUID | None:
+
+        if user.role == UserRole.REPORTER:
+            return user.id
+
+        if user.role in {
+            UserRole.ADMINISTRATOR,
+            UserRole.ENGINEER,
+        }:
+            return None
+
+        raise ForbiddenError("Insufficient permissions")
+
+    async def _get_visible_incident(
+        self,
+        incident_id: UUID,
+        user: User,
+        *,
+        for_update: bool = False,
+    ) -> Incident:
+
+        incident = await self._repository.get_by_id(
+            incident_id,
+            reporter_id=self._reporter_scope(user),
+            for_update=for_update,
+        )
+
+        if incident is None:
+            raise ResourceNotFoundError("Incident not found")
+
+        if not can_view_incident(
+            user,
+            reporter_id=incident.reporter_id,
+        ):
+            raise ResourceNotFoundError("Incident not found")
+
+        return incident
+
+    @staticmethod
+    def _require_edit_permission(
+        user: User,
+        incident: Incident,
+    ) -> None:
+
+        if not can_edit_incident(
+            user,
+            reporter_id=incident.reporter_id,
+            assignee_id=incident.assignee_id,
+            status=incident.status,
+        ):
+            raise ForbiddenError("You cannot modify this incident")
+
+    async def create_incident(
+        self,
+        actor_id: UUID,
+        payload: IncidentCreate,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            self._reporter_scope(actor)
+
+            incident = Incident(
+                title=payload.title,
+                description=payload.description,
+                severity=payload.severity,
+                status=IncidentStatus.OPEN,
+                reporter_id=actor.id,
+                assignee_id=None,
+            )
+
+            incident = await self._repository.create(incident)
+
+            initial_history = StatusHistory(
+                incident_id=incident.id,
+                changed_by=actor.id,
+                old_status=None,
+                new_status=IncidentStatus.OPEN,
+                reason="Incident reported",
+            )
+
+            self._session.add(initial_history)
+
+            await self._session.flush()
+            await self._session.refresh(incident)
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def list_incidents(
+        self,
+        actor_id: UUID,
+        *,
+        severity: IncidentSeverity | None = None,
+        incident_status: IncidentStatus | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[IncidentResponse]:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            incidents = await self._repository.list_incidents(
+                reporter_id=self._reporter_scope(actor),
+                severity=severity,
+                incident_status=incident_status,
+                limit=limit,
+                offset=offset,
+            )
+
+            response = [IncidentResponse.model_validate(incident) for incident in incidents]
+
+        return response
+
+    async def get_incident(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def replace_incident(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        payload: IncidentCreate,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            self._require_edit_permission(
+                actor,
+                incident,
+            )
+
+            incident.title = payload.title
+            incident.description = payload.description
+            incident.severity = payload.severity
+
+            await self._session.flush()
+            await self._session.refresh(incident)
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def update_incident(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        payload: IncidentUpdate,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            self._require_edit_permission(
+                actor,
+                incident,
+            )
+
+            changes = payload.model_dump(exclude_unset=True)
+
+            for field, value in changes.items():
+                setattr(
+                    incident,
+                    field,
+                    value,
+                )
+
+            await self._session.flush()
+            await self._session.refresh(incident)
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def delete_incident(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+    ) -> None:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            if not can_delete_incident(actor):
+                raise ForbiddenError("Administrator permissions required")
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            incident.deleted_at = datetime.now(UTC)
+
+            await self._session.flush()

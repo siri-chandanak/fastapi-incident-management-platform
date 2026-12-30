@@ -78,9 +78,6 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Temporary incident storage until Step 11.
-    app.state.incidents = {}
-
     register_exception_handlers(app)
 
     app.include_router(health.router)
