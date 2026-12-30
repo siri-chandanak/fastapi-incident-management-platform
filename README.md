@@ -139,6 +139,41 @@ Integration tests roll back their transactions after completion.
 Destructive migration tests must only be performed against
 the disposable test database.
 
+## User Registration
+
+Endpoint:
+
+POST /api/v1/auth/register
+
+Example request:
+
+```json
+{
+  "name": "Alice Smith",
+  "email": "alice@example.com",
+  "password": "example-only-long-password"
+}
+```
+
+Features:
+
+- Email validation and normalization
+- Argon2id password hashing
+- Bounded asynchronous password hashing execution
+- Reporter role assigned by default
+- Database-enforced email uniqueness
+- Concurrent duplicate registration protection
+- Repository and service layers
+- Service-level transaction management
+- Explicit response schemas
+- PostgreSQL-backed registration integration tests
+
+### Run registration integration tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_registration.py -v
+```
+
 ## Project Status
 
 Under active development.

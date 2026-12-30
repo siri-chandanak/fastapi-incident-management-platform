@@ -9,6 +9,7 @@ from incident_platform.config import get_settings
 from incident_platform.core.error_handlers import (
     register_exception_handlers,
 )
+from incident_platform.core.security import PasswordManager
 from incident_platform.db.session import (
     create_db_engine,
     create_session_factory,
@@ -24,16 +25,21 @@ async def lifespan(
 
     engine = create_db_engine(settings)
 
-    app.state.db_engine = engine
-    app.state.session_factory = create_session_factory(engine)
-
     try:
+        app.state.db_engine = engine
+
+        app.state.session_factory = create_session_factory(engine)
+
+        app.state.password_manager = PasswordManager()
+
         yield
+
     finally:
         await engine.dispose()
 
 
 def create_app() -> FastAPI:
+
     settings = get_settings()
 
     app = FastAPI(
@@ -44,8 +50,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Temporary incident storage from Step 2.
-    # PostgreSQL persistence will replace it later.
+    # Temporary incident storage until Step 11.
     app.state.incidents = {}
 
     register_exception_handlers(app)
