@@ -3,6 +3,9 @@ import smtplib
 from email.message import EmailMessage
 
 from incident_platform.config import EmailSettings
+from incident_platform.services.notifications import (
+    IncidentNotification,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,5 +76,23 @@ class EmailService:
         self._send(
             recipient=recipient,
             subject="Incident Platform - Password Changed",
+            body=body,
+        )
+
+    def send_incident_notification(
+        self,
+        notification: IncidentNotification,
+    ) -> None:
+
+        body = (
+            f"{notification.message}\n\n"
+            f"Incident ID: {notification.incident_id}\n\n"
+            "Log in to the Incident Management Platform "
+            "to review the incident."
+        )
+
+        self._send(
+            recipient=notification.recipient,
+            subject=notification.subject,
             body=body,
         )
