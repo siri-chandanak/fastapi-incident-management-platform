@@ -1,4 +1,5 @@
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -101,6 +102,27 @@ async def dashboard_page(request: Request):
         name="dashboard.html",
         context={
             "title": "Incident dashboard",
+            "authenticated_shell": True,
+        },
+        headers=PAGE_HEADERS,
+    )
+
+
+@router.get(
+    "/incidents/{incident_id}",
+    response_class=HTMLResponse,
+)
+async def incident_detail_page(
+    request: Request,
+    incident_id: UUID,
+):
+
+    return templates.TemplateResponse(
+        request=request,
+        name="incident.html",
+        context={
+            "title": "Incident details",
+            "incident_id": str(incident_id),
             "authenticated_shell": True,
         },
         headers=PAGE_HEADERS,

@@ -1,75 +1,395 @@
 {% extends "base.html" %}
 
+{% block title %}Incident Dashboard{% endblock %}
+
 {% block content %}
-<div class="page-heading">
-    <h1>Incident dashboard</h1>
+
+<div class="incident-dashboard">
+
+    <header class="dash-header">
+        <div>
+            <h1>Incident Dashboard</h1>
+            <p>Track, manage, and resolve engineering incidents.</p>
+        </div>
+    </header>
+
+    <div id="dashboard-error"
+         class="dash-alert dash-alert-error"
+         role="alert"
+         hidden>
+    </div>
+
+    <div id="dashboard-success"
+         class="dash-alert dash-alert-success"
+         role="status"
+         hidden>
+    </div>
+
+    <!-- Summary cards -->
+
+    <section class="dash-stats">
+
+        <article class="dash-stat total-stat">
+            <span>Incidents on this page</span>
+            <strong id="total-incidents">0</strong>
+        </article>
+
+        <article class="dash-stat open-stat">
+            <span>Open</span>
+            <strong id="open-incidents">0</strong>
+        </article>
+
+        <article class="dash-stat progress-stat">
+            <span>In Progress</span>
+            <strong id="in-progress-incidents">0</strong>
+        </article>
+
+        <article class="dash-stat resolved-stat">
+            <span>Resolved</span>
+            <strong id="resolved-incidents">0</strong>
+        </article>
+
+    </section>
+
+    <!-- Main workspace -->
+
+    <div class="dash-workspace">
+
+        <section class="dash-panel dash-incidents">
+
+            <div class="dash-panel-header">
+
+                <div>
+                    <h2>Incidents</h2>
+                    <p>Monitor and investigate reported issues.</p>
+                </div>
+
+                <button
+                    type="button"
+                    id="refresh-incidents"
+                    class="dash-btn dash-btn-secondary"
+                >
+                    Refresh
+                </button>
+
+            </div>
+
+            <!-- Filters -->
+
+            <form id="filter-form" class="dash-filters">
+
+                <div class="dash-filter-grid">
+
+                    <div class="dash-field dash-search">
+
+                        <label for="filter-search">Search</label>
+
+                        <input
+                            type="search"
+                            id="filter-search"
+                            name="q"
+                            placeholder="Search incidents..."
+                        >
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="filter-severity">
+                            Severity
+                        </label>
+
+                        <select
+                            id="filter-severity"
+                            name="severity"
+                        >
+                            <option value="">All severities</option>
+                            <option value="P1">P1 — Critical</option>
+                            <option value="P2">P2 — High</option>
+                            <option value="P3">P3 — Medium</option>
+                            <option value="P4">P4 — Low</option>
+                        </select>
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="filter-status">Status</label>
+
+                        <select id="filter-status" name="status">
+                            <option value="">All statuses</option>
+                            <option value="OPEN">Open</option>
+                            <option value="ACKNOWLEDGED">
+                                Acknowledged
+                            </option>
+                            <option value="IN_PROGRESS">
+                                In Progress
+                            </option>
+                            <option value="RESOLVED">Resolved</option>
+                            <option value="CLOSED">Closed</option>
+                        </select>
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="filter-assignee">
+                            Assigned Engineer
+                        </label>
+
+                        <input
+                            type="text"
+                            id="filter-assignee"
+                            name="assignee_id"
+                            placeholder="Engineer UUID"
+                        >
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="filter-created-from">
+                            Created From
+                        </label>
+
+                        <input
+                            type="datetime-local"
+                            id="filter-created-from"
+                            name="created_from"
+                        >
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="filter-created-to">
+                            Created Before
+                        </label>
+
+                        <input
+                            type="datetime-local"
+                            id="filter-created-to"
+                            name="created_to"
+                        >
+
+                    </div>
+
+                    <div class="dash-field">
+
+                        <label for="page-size">Page Size</label>
+
+                        <select id="page-size" name="limit">
+                            <option value="10">10</option>
+                            <option value="20" selected>20</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+
+                    </div>
+
+                </div>
+
+                <div class="dash-filter-actions">
+
+                    <label class="dash-checkbox">
+
+                        <input
+                            type="checkbox"
+                            id="filter-unassigned"
+                            name="unassigned"
+                            value="true"
+                        >
+
+                        Unassigned only
+
+                    </label>
+
+                    <div class="dash-button-group">
+
+                        <button
+                            type="button"
+                            id="clear-filters"
+                            class="dash-btn dash-btn-secondary"
+                        >
+                            Clear
+                        </button>
+
+                        <button
+                            type="submit"
+                            class="dash-btn dash-btn-primary"
+                        >
+                            Apply Filters
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+            <p id="loading-incidents"
+               class="dash-loading"
+               role="status"
+               hidden>
+                Loading incidents...
+            </p>
+
+            <!-- Incident table -->
+
+            <div class="dash-table-wrapper">
+
+                <table id="incidents-table" class="dash-table">
+
+                    <thead>
+                        <tr>
+                            <th scope="col">Incident</th>
+                            <th scope="col">Severity</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Assigned To</th>
+                            <th scope="col">Created</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="incident-rows">
+                        <tr>
+                            <td colspan="6">
+                                Loading incidents...
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p id="empty-incidents" class="dash-empty" hidden>
+                No incidents match your current filters.
+            </p>
+
+            <!-- Pagination -->
+
+            <div class="dash-pagination">
+
+                <span id="page-info" aria-live="polite">
+                    Page 1
+                </span>
+
+                <div class="dash-button-group">
+
+                    <button
+                        type="button"
+                        id="previous-page"
+                        class="dash-btn dash-btn-secondary"
+                        disabled
+                    >
+                        Previous
+                    </button>
+
+                    <button
+                        type="button"
+                        id="next-page"
+                        class="dash-btn dash-btn-secondary"
+                        disabled
+                    >
+                        Next
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- Create incident panel -->
+
+        <aside class="dash-panel dash-create">
+
+            <div class="dash-panel-header">
+
+                <div>
+                    <h2>Report an Incident</h2>
+                    <p>Create a new incident for investigation.</p>
+                </div>
+
+            </div>
+
+            <form id="create-form" class="dash-create-form">
+
+                <div class="dash-field">
+
+                    <label for="incident-title">
+                        Incident Title
+                    </label>
+
+                    <input
+                        type="text"
+                        id="incident-title"
+                        name="title"
+                        placeholder="Production API outage"
+                        required
+                    >
+
+                </div>
+
+                <div class="dash-field">
+
+                    <label for="incident-description">
+                        Description
+                    </label>
+
+                    <textarea
+                        id="incident-description"
+                        name="description"
+                        rows="6"
+                        placeholder="Describe the symptoms, impact, and affected services..."
+                        required
+                    ></textarea>
+
+                </div>
+
+                <div class="dash-field">
+
+                    <label for="incident-severity">
+                        Severity
+                    </label>
+
+                    <select
+                        id="incident-severity"
+                        name="severity"
+                        required
+                    >
+                        <option value="P1">P1 — Critical</option>
+                        <option value="P2">P2 — High</option>
+                        <option value="P3" selected>P3 — Medium</option>
+                        <option value="P4">P4 — Low</option>
+                    </select>
+
+                </div>
+
+                <button
+                    type="submit"
+                    id="create-incident-button"
+                    class="dash-btn dash-btn-primary dash-btn-full"
+                >
+                    + Create Incident
+                </button>
+
+            </form>
+
+        </aside>
+
+    </div>
+
 </div>
 
-<p id="message"
-   role="status"
-   aria-live="polite"></p>
-
-<div class="metrics">
-    <div class="metric">
-        <span class="muted">Incidents on page</span>
-        <strong id="total-count">0</strong>
-    </div>
-
-    <div class="metric">
-        <span class="muted">Critical on page</span>
-        <strong id="critical-count">0</strong>
-    </div>
-
-    <div class="metric">
-        <span class="muted">In progress on page</span>
-        <strong id="progress-count">0</strong>
-    </div>
-
-    <div class="metric">
-        <span class="muted">Resolved on page</span>
-        <strong id="resolved-count">0</strong>
-    </div>
-</div>
-
-<section class="panel">
-    <h2>Incident list</h2>
-
-    <div class="table-wrapper">
-        <table>
-            <thead>
-                <tr>
-                    <th>Incident</th>
-                    <th>Severity</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                </tr>
-            </thead>
-            <tbody id="incident-rows"></tbody>
-        </table>
-    </div>
-
-    <p id="empty-state" class="muted" hidden>
-        No incidents found.
-    </p>
-
-    <div class="pagination">
-        <button class="secondary" id="previous-page"
-                disabled>
-            Previous
-        </button>
-
-        <span id="page-label">Page 1</span>
-
-        <button class="secondary" id="next-page"
-                disabled>
-            Next
-        </button>
-    </div>
-</section>
 {% endblock %}
 
 {% block scripts %}
-<script type="module"
-        src="{{ url_for('static', path='dashboard.js') }}">
-</script>
+
+<script
+    type="module"
+    src="{{ url_for('static', path='dashboard.js') }}"
+></script>
+
 {% endblock %}

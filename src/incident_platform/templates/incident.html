@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div id="incident-page"
+     data-incident-id="{{ incident_id }}">
+
+    <a href="/dashboard">Back to incidents</a>
+
+    <p id="message"
+       role="status"
+       aria-live="polite"></p>
+
+    <div id="incident-content" hidden>
+
+        <section class="panel">
+            <div class="page-heading">
+                <h1 id="detail-title"></h1>
+                <button id="delete-incident"
+                        class="danger"
+                        hidden>
+                    Delete incident
+                </button>
+            </div>
+
+            <div class="toolbar">
+                <span id="detail-severity"
+                      class="pill"></span>
+
+                <span id="detail-status"
+                      class="pill"></span>
+            </div>
+
+            <h3>Description</h3>
+            <p id="detail-description"
+               class="preserve-text"></p>
+
+            <dl class="details-grid">
+                <dt>Reporter ID</dt>
+                <dd id="detail-reporter"></dd>
+
+                <dt>Assigned engineer ID</dt>
+                <dd id="detail-assignee"></dd>
+
+                <dt>Created</dt>
+                <dd id="detail-created"></dd>
+
+                <dt>Last updated</dt>
+                <dd id="detail-updated"></dd>
+            </dl>
+        </section>
+
+        <section class="panel" id="edit-panel" hidden>
+            <h2>Edit incident</h2>
+
+            <form id="edit-form">
+                <label for="edit-title">Title</label>
+                <input id="edit-title"
+                       name="title"
+                       minlength="5"
+                       maxlength="200"
+                       required>
+
+                <label for="edit-description">Description</label>
+                <textarea id="edit-description"
+                          name="description"
+                          minlength="10"
+                          maxlength="5000"
+                          required></textarea>
+
+                <label for="edit-severity">Severity</label>
+                <select id="edit-severity" name="severity">
+                    <option>P1</option>
+                    <option>P2</option>
+                    <option>P3</option>
+                    <option>P4</option>
+                </select>
+
+                <button type="submit">Save changes</button>
+            </form>
+        </section>
+
+        <section class="panel" id="assignment-panel" hidden>
+            <h2>Engineer assignment</h2>
+
+            <form id="assignment-form">
+                <label for="assignee-select">
+                    Assigned engineer
+                </label>
+
+                <select id="assignee-select"
+                        name="assignee_id">
+                    <option value="">Unassigned</option>
+                </select>
+
+                <button type="submit">Save assignment</button>
+            </form>
+        </section>
+
+        <section class="panel" id="status-panel" hidden>
+            <h2>Change status</h2>
+
+            <form id="status-form">
+                <label for="next-status">Next status</label>
+                <select id="next-status"
+                        name="status"
+                        required></select>
+
+                <label for="reason">Reason</label>
+                <textarea id="reason"
+                          name="reason"
+                          minlength="2"
+                          maxlength="1000"
+                          required></textarea>
+
+                <button type="submit">Update status</button>
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2>Investigation comments</h2>
+
+            <form id="comment-form">
+                <label for="comment-content">Add comment</label>
+                <textarea id="comment-content"
+                          name="content"
+                          maxlength="5000"
+                          required></textarea>
+
+                <button type="submit">Post comment</button>
+            </form>
+
+            <div id="comments-list"></div>
+
+            <button id="more-comments"
+                    class="secondary"
+                    hidden>
+                Load more comments
+            </button>
+        </section>
+
+        <section class="panel">
+            <h2>Screenshot attachments</h2>
+
+            <form id="attachment-form">
+                <label for="screenshot">
+                    Select PNG, JPEG or WebP (10 MiB max)
+                </label>
+
+                <input id="screenshot"
+                       name="file"
+                       type="file"
+                       accept="image/png,image/jpeg,image/webp"
+                       required>
+
+                <button type="submit">Upload screenshot</button>
+            </form>
+
+            <div id="attachments-list"></div>
+
+            <button id="more-attachments"
+                    class="secondary"
+                    hidden>
+                Load more attachments
+            </button>
+        </section>
+
+        <section class="panel">
+            <h2>Status history</h2>
+
+            <div id="history-list"></div>
+
+            <button id="more-history"
+                    class="secondary"
+                    hidden>
+                Load more history
+            </button>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module"
+        src="{{ url_for('static', path='incident.js') }}">
+</script>
+{% endblock %}
