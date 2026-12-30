@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -12,6 +13,14 @@ from incident_platform.core.enums import UserRole
 from incident_platform.core.exceptions import (
     ForbiddenError,
     UnauthorizedError,
+)
+from incident_platform.core.rate_limit import (
+    LOGIN_IP,
+    PASSWORD_RESET_CONFIRM_IP,
+    PASSWORD_RESET_IP,
+    REGISTER_IP,
+    RateLimiter,
+    RateLimitPolicy,
 )
 from incident_platform.db.session import get_db_session
 from incident_platform.models import User
@@ -190,3 +199,44 @@ EmailServiceDependency = Annotated[
     EmailService,
     Depends(get_email_service),
 ]
+
+
+def get_rate_limiter(
+    request: Request,
+) -> RateLimiter:
+    return request.app.state.rate_limiter
+
+
+RateLimiterDependency = Annotated[
+    RateLimiter,
+    Depends(get_rate_limiter),
+]
+
+
+def require_ip_rate_limit(
+    policy: RateLimitPolicy,
+) -> Callable[
+    [Request, RateLimiter],
+    Awaitable[None],
+]:
+    async def check(
+        request: Request,
+        limiter: RateLimiterDependency,
+    ) -> None:
+        client_ip = request.client.host if request.client is not None else "unknown"
+
+        await limiter.enforce(
+            policy=policy,
+            identifier=client_ip,
+        )
+
+    return check
+
+
+limit_register_ip = require_ip_rate_limit(REGISTER_IP)
+
+limit_login_ip = require_ip_rate_limit(LOGIN_IP)
+
+limit_password_reset_ip = require_ip_rate_limit(PASSWORD_RESET_IP)
+
+limit_password_reset_confirm_ip = require_ip_rate_limit(PASSWORD_RESET_CONFIRM_IP)

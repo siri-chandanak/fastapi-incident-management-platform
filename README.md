@@ -266,6 +266,257 @@ The command prompts interactively for the password.
 INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_rbac.py -v
 ```
 
+## Password Recovery
+
+The application supports secure email-based password recovery
+using cryptographically random, single-use reset tokens.
+
+### Request Password Reset
+
+POST /api/v1/auth/password-reset
+
+```json
+{
+  "email": "alice@example.com"
+}
+```
+
+Returns HTTP 202 Accepted with a generic response regardless
+of whether the account exists.
+
+### Confirm Password Reset
+
+POST /api/v1/auth/password-reset/confirm
+
+```json
+{
+  "token": "YOUR_PASSWORD_RESET_TOKEN",
+  "new_password": "example-only-new-password",
+  "confirm_password": "example-only-new-password"
+}
+```
+
+Returns HTTP 200 after successfully resetting the password.
+
+### Password Recovery Features
+
+- Cryptographically secure 256-bit random tokens
+- SHA-256 hashed reset token storage
+- Configurable token expiration
+- Single-use token enforcement
+- Argon2id password hashing
+- Generic responses to reduce account enumeration
+- Transactional password updates
+- PostgreSQL row-level locking
+- Concurrent token consumption protection
+- Invalidation of outstanding reset tokens
+- JWT session invalidation using authentication versions
+- Background email delivery
+- Password change confirmation emails
+
+The default password-reset token lifetime is 15 minutes.
+
+### Local Email Infrastructure
+
+Mailpit provides a local SMTP server and web interface
+for testing email delivery without external email providers.
+
+Start Mailpit:
+
+```bash
+docker compose up -d mailpit
+```
+
+Service configuration:
+
+| Service | Address |
+|---|---|
+| SMTP | 127.0.0.1:1025 |
+| Mailpit Web UI | http://127.0.0.1:8025 |
+
+### Email Configuration
+
+```dotenv
+INCIDENT_SMTP_HOST=127.0.0.1
+INCIDENT_SMTP_PORT=1025
+INCIDENT_SMTP_FROM=no-reply@example.com
+INCIDENT_SMTP_TIMEOUT_SECONDS=10
+INCIDENT_PASSWORD_RESET_TOKEN_MINUTES=15
+```
+
+The local SMTP configuration is intended for development only.
+Production deployments require secure, authenticated email delivery.
+
+### Session Invalidation
+
+Each user has an authentication version stored in PostgreSQL.
+JWT access tokens include the corresponding version claim.
+
+A successful password reset increments the authentication
+version, invalidating previously issued access tokens.
+
+### Run Password Recovery Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_password_reset.py -v
+```
+
+Tests cover:
+
+- Successful password recovery
+- Unknown email responses
+- Expired tokens
+- Single-use token enforcement
+- Password confirmation validation
+- Outstanding token invalidation
+- Previous JWT invalidation
+- Concurrent password-reset requests
+
+## Redis and Distributed Rate Limiting
+
+The application uses Redis to enforce distributed rate limits
+on authentication endpoints across multiple application workers
+and instances.
+
+Rate limiting is implemented using asynchronous Redis clients,
+atomic Lua scripts, and fixed-duration expiration windows.
+
+### Start Redis
+
+```bash
+docker compose up -d redis
+```
+
+Verify Redis connectivity:
+
+```bash
+docker compose exec redis redis-cli ping
+```
+
+Expected response:
+
+```text
+PONG
+```
+
+### Redis Configuration
+
+Generate a dedicated rate-limit key secret:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Configure the following environment variables:
+
+```dotenv
+INCIDENT_REDIS_URL=redis://127.0.0.1:6379/0
+INCIDENT_REDIS_MAX_CONNECTIONS=32
+INCIDENT_REDIS_TIMEOUT_SECONDS=2
+INCIDENT_RATE_LIMIT_NAMESPACE=incident-platform:rl:v1
+INCIDENT_RATE_LIMIT_KEY_SECRET=YOUR_GENERATED_SECRET
+```
+
+Never commit actual secrets to version control.
+
+All application instances must use the same rate-limit namespace
+and key secret to enforce shared limits.
+
+### Rate-Limiting Policies
+
+| Endpoint | Per-IP Limit | Per-Account Limit |
+|---|---|---|
+| Registration | 10 per 15 minutes | 3 per hour |
+| Login | 30 per minute | 5 per 5 minutes |
+| Password reset request | 10 per 15 minutes | 3 per 15 minutes |
+| Password reset confirmation | 20 per 15 minutes | Not applicable |
+
+Requests must satisfy all applicable rate-limiting policies.
+
+### Rate-Limiting Features
+
+- Distributed request counters
+- Asynchronous Redis connection pooling
+- Atomic Lua script execution
+- Fixed-window rate limiting
+- Automatic counter expiration
+- IP-based request throttling
+- Account-based request throttling
+- Login brute-force protection
+- Registration abuse protection
+- Password-reset email abuse protection
+- HMAC-SHA256 identifier pseudonymization
+- Endpoint-specific rate-limiting dependencies
+- Fail-closed behavior during Redis outages
+- Concurrent request protection
+- Centralized exception handling
+
+### Rate Limit Exceeded
+
+Requests exceeding configured limits receive:
+
+HTTP 429 Too Many Requests
+
+Response headers:
+
+```http
+Retry-After: 60
+```
+
+Example response:
+
+```json
+{
+  "error": {
+    "code": "RATE_LIMIT_EXCEEDED",
+    "message": "Too many requests. Please try again later.",
+    "details": null
+  }
+}
+```
+
+The Retry-After value depends on the remaining window duration.
+
+### Redis Failure Handling
+
+Authentication endpoints use a fail-closed policy.
+
+If Redis becomes unavailable, protected authentication
+endpoints return HTTP 503 Service Unavailable rather than
+allowing unrestricted authentication attempts.
+
+### Run Redis Integration Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 INCIDENT_RUN_REDIS_TESTS=1 python -m pytest tests/test_rate_limit.py -v
+```
+
+Tests cover:
+
+- Rate-limit enforcement
+- Identifier isolation
+- Counter expiration
+- Distributed concurrent requests
+- Redis outage handling
+- Registration rate limiting
+- Login rate limiting
+- Password-reset rate limiting
+- Password-reset confirmation rate limiting
+
+### Production Considerations
+
+The current Redis configuration is intended for local development.
+
+Production deployments should consider:
+
+- Redis authentication and TLS
+- High availability and persistence
+- Trusted reverse-proxy configuration
+- Monitoring and alerting
+- Adaptive rate-limiting thresholds
+- Global request volume protection
+- Memory capacity management
+
 ## Project Status
 
 Under active development.
