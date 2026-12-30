@@ -1,12 +1,24 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import (
+    APIRouter,
+    File,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse
 
 from incident_platform.api.dependencies import (
     AdministratorUser,
+    AttachmentStorageDependency,
     CurrentUser,
     IncidentServiceDependency,
+)
+from incident_platform.schemas.attachment import (
+    AttachmentResponse,
 )
 from incident_platform.schemas.comment import (
     CommentCreate,
@@ -298,4 +310,85 @@ async def delete_comment(
 
     return Response(
         status_code=status.HTTP_204_NO_CONTENT,
+    )
+
+
+@router.post(
+    "/{incident_id}/attachments",
+    response_model=AttachmentResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        400: {"model": ErrorResponse},
+        413: {"model": ErrorResponse},
+        415: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+async def upload_attachment(
+    incident_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+    storage: AttachmentStorageDependency,
+    file: Annotated[UploadFile, File()],
+) -> AttachmentResponse:
+
+    return await service.upload_attachment(
+        actor_id=user.id,
+        incident_id=incident_id,
+        file=file.file,
+        filename=file.filename,
+        content_type=file.content_type,
+        storage=storage,
+    )
+
+
+@router.get(
+    "/{incident_id}/attachments",
+    response_model=list[AttachmentResponse],
+)
+async def list_attachments(
+    incident_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AttachmentResponse]:
+
+    return await service.list_attachments(
+        actor_id=user.id,
+        incident_id=incident_id,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{incident_id}/attachments/{attachment_id}/download",
+    response_class=FileResponse,
+)
+async def download_attachment(
+    incident_id: UUID,
+    attachment_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+    storage: AttachmentStorageDependency,
+) -> FileResponse:
+
+    attachment, object_key = await service.get_attachment_download(
+        actor_id=user.id,
+        incident_id=incident_id,
+        attachment_id=attachment_id,
+    )
+
+    path = await storage.download_path(object_key)
+
+    return FileResponse(
+        path=path,
+        media_type=attachment.content_type,
+        filename=attachment.original_filename,
+        content_disposition_type="attachment",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from incident_platform.api.v1.endpoints import health
 from incident_platform.api.v1.router import api_router
 from incident_platform.config import (
+    get_attachment_settings,
     get_jwt_settings,
     get_redis_settings,
     get_settings,
@@ -21,6 +22,9 @@ from incident_platform.core.security import PasswordManager
 from incident_platform.db.session import (
     create_db_engine,
     create_session_factory,
+)
+from incident_platform.storage.local import (
+    LocalAttachmentStorage,
 )
 
 
@@ -55,6 +59,12 @@ async def lifespan(
             app.state.rate_limiter = RateLimiter(
                 redis_client=redis_client,
                 settings=redis_settings,
+            )
+
+            attachment_settings = get_attachment_settings()
+
+            app.state.attachment_storage = LocalAttachmentStorage(
+                attachment_settings.attachment_directory
             )
 
             yield
