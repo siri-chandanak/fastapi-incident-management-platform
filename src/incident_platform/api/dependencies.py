@@ -7,12 +7,17 @@ from fastapi.security import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from incident_platform.core.exceptions import UnauthorizedError
+from incident_platform.core.enums import UserRole
+from incident_platform.core.exceptions import (
+    ForbiddenError,
+    UnauthorizedError,
+)
 from incident_platform.db.session import get_db_session
 from incident_platform.models import User
 from incident_platform.repositories.user import UserRepository
 from incident_platform.services.auth import AuthService
 from incident_platform.services.user import UserService
+from incident_platform.services.user_admin import UserAdminService
 
 DatabaseSession = Annotated[
     AsyncSession,
@@ -102,4 +107,56 @@ async def get_current_user(
 CurrentUser = Annotated[
     User,
     Depends(get_current_user),
+]
+
+
+def require_roles(*allowed_roles: UserRole):
+
+    if not allowed_roles:
+        raise ValueError("At least one allowed role is required")
+
+    async def check_roles(
+        user: CurrentUser,
+    ) -> User:
+
+        if not user.is_active or user.role not in allowed_roles:
+            raise ForbiddenError("Insufficient permissions")
+
+        return user
+
+    return check_roles
+
+
+AdministratorUser = Annotated[
+    User,
+    Depends(require_roles(UserRole.ADMINISTRATOR)),
+]
+
+
+EngineerOrAdministrator = Annotated[
+    User,
+    Depends(
+        require_roles(
+            UserRole.ENGINEER,
+            UserRole.ADMINISTRATOR,
+        )
+    ),
+]
+
+
+async def get_user_admin_service(
+    session: DatabaseSession,
+) -> UserAdminService:
+
+    repository = UserRepository(session)
+
+    return UserAdminService(
+        session=session,
+        repository=repository,
+    )
+
+
+UserAdminServiceDependency = Annotated[
+    UserAdminService,
+    Depends(get_user_admin_service),
 ]
