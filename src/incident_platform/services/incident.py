@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from incident_platform.core.enums import (
@@ -16,9 +17,13 @@ from incident_platform.core.exceptions import (
 )
 from incident_platform.core.permissions import (
     can_assign_incident,
+    can_change_incident_status,
     can_delete_incident,
     can_edit_incident,
     can_view_incident,
+)
+from incident_platform.core.transitions import (
+    validate_status_transition,
 )
 from incident_platform.models import (
     Incident,
@@ -28,12 +33,19 @@ from incident_platform.models import (
 from incident_platform.repositories.incident import (
     IncidentRepository,
 )
+from incident_platform.repositories.status_history import (
+    StatusHistoryRepository,
+)
 from incident_platform.repositories.user import UserRepository
 from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
     IncidentCreate,
     IncidentResponse,
+    IncidentStatusUpdate,
     IncidentUpdate,
+)
+from incident_platform.schemas.status_history import (
+    StatusHistoryResponse,
 )
 
 
@@ -354,5 +366,92 @@ class IncidentService:
             await self._session.refresh(incident)
 
             response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def change_status(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        payload: IncidentStatusUpdate,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            if not can_change_incident_status(
+                actor,
+                assignee_id=incident.assignee_id,
+            ):
+                raise ForbiddenError("You cannot change this incident's status")
+
+            validate_status_transition(
+                current_status=incident.status,
+                new_status=payload.status,
+                role=actor.role,
+            )
+
+            previous_status = incident.status
+
+            now = await self._session.scalar(select(func.clock_timestamp()))
+
+            incident.status = payload.status
+            incident.updated_at = now
+
+            history_repository = StatusHistoryRepository(self._session)
+
+            await history_repository.create(
+                StatusHistory(
+                    incident_id=incident.id,
+                    changed_by=actor.id,
+                    old_status=previous_status,
+                    new_status=payload.status,
+                    reason=payload.reason,
+                    created_at=now,
+                )
+            )
+
+            await self._session.flush()
+            await self._session.refresh(incident)
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response
+
+    async def list_status_history(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[StatusHistoryResponse]:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+            repository = StatusHistoryRepository(self._session)
+
+            history = await repository.list_by_incident(
+                incident_id,
+                limit=limit,
+                offset=offset,
+            )
+
+            response = [StatusHistoryResponse.model_validate(item) for item in history]
 
         return response

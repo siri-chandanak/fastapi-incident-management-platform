@@ -17,7 +17,11 @@ from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
     IncidentCreate,
     IncidentResponse,
+    IncidentStatusUpdate,
     IncidentUpdate,
+)
+from incident_platform.schemas.status_history import (
+    StatusHistoryResponse,
 )
 
 router = APIRouter(
@@ -164,4 +168,45 @@ async def assign_incident(
         actor_id=administrator.id,
         incident_id=incident_id,
         payload=payload,
+    )
+
+
+@router.patch(
+    "/{incident_id}/status",
+    response_model=IncidentResponse,
+    responses={
+        409: {"model": ErrorResponse},
+    },
+)
+async def change_incident_status(
+    incident_id: UUID,
+    payload: IncidentStatusUpdate,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+) -> IncidentResponse:
+
+    return await service.change_status(
+        actor_id=user.id,
+        incident_id=incident_id,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{incident_id}/history",
+    response_model=list[StatusHistoryResponse],
+)
+async def list_incident_history(
+    incident_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[StatusHistoryResponse]:
+
+    return await service.list_status_history(
+        actor_id=user.id,
+        incident_id=incident_id,
+        limit=limit,
+        offset=offset,
     )
