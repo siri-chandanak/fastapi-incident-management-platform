@@ -25,9 +25,13 @@ from incident_platform.core.transitions import (
     validate_status_transition,
 )
 from incident_platform.models import (
+    Comment,
     Incident,
     StatusHistory,
     User,
+)
+from incident_platform.repositories.comment import (
+    CommentRepository,
 )
 from incident_platform.repositories.incident import (
     IncidentRepository,
@@ -36,6 +40,11 @@ from incident_platform.repositories.status_history import (
     StatusHistoryRepository,
 )
 from incident_platform.repositories.user import UserRepository
+from incident_platform.schemas.comment import (
+    CommentCreate,
+    CommentResponse,
+    CommentUpdate,
+)
 from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
     IncidentCreate,
@@ -449,3 +458,145 @@ class IncidentService:
             response = [StatusHistoryResponse.model_validate(item) for item in history]
 
         return response
+
+    async def create_comment(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        payload: CommentCreate,
+    ) -> CommentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            repository = CommentRepository(self._session)
+
+            comment = await repository.create(
+                Comment(
+                    incident_id=incident_id,
+                    user_id=actor.id,
+                    content=payload.content,
+                )
+            )
+
+            response = CommentResponse.model_validate(comment)
+
+        return response
+
+    async def list_comments(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[CommentResponse]:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+            repository = CommentRepository(self._session)
+
+            comments = await repository.list_by_incident(
+                incident_id,
+                limit=limit,
+                offset=offset,
+            )
+
+            response = [CommentResponse.model_validate(comment) for comment in comments]
+
+        return response
+
+    async def _get_editable_comment(
+        self,
+        actor: User,
+        incident_id: UUID,
+        comment_id: UUID,
+    ) -> Comment:
+
+        await self._get_visible_incident(
+            incident_id,
+            actor,
+            for_update=True,
+        )
+
+        repository = CommentRepository(self._session)
+
+        comment = await repository.get_by_id(
+            incident_id,
+            comment_id,
+        )
+
+        if comment is None:
+            raise ResourceNotFoundError("Comment not found")
+
+        if actor.role != UserRole.ADMINISTRATOR and comment.user_id != actor.id:
+            raise ForbiddenError("You cannot modify this comment")
+
+        return comment
+
+    async def update_comment(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        comment_id: UUID,
+        payload: CommentUpdate,
+    ) -> CommentResponse:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            comment = await self._get_editable_comment(
+                actor,
+                incident_id,
+                comment_id,
+            )
+
+            comment.content = payload.content
+
+            await self._session.flush()
+            await self._session.refresh(comment)
+
+            response = CommentResponse.model_validate(comment)
+
+        return response
+
+    async def delete_comment(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        comment_id: UUID,
+    ) -> None:
+
+        async with self._session.begin():
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            comment = await self._get_editable_comment(
+                actor,
+                incident_id,
+                comment_id,
+            )
+
+            repository = CommentRepository(self._session)
+
+            await repository.delete(comment)
