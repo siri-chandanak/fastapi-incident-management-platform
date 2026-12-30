@@ -17,6 +17,11 @@ from incident_platform.core.error_handlers import (
     register_exception_handlers,
 )
 from incident_platform.core.jwt import JWTManager
+from incident_platform.core.observability import (
+    ObservabilityMiddleware,
+    configure_logging,
+    metrics_router,
+)
 from incident_platform.core.rate_limit import RateLimiter
 from incident_platform.core.redis import create_redis_client
 from incident_platform.core.security import PasswordManager
@@ -84,6 +89,8 @@ def create_app() -> FastAPI:
 
     settings = get_settings()
 
+    configure_logging()
+
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
@@ -92,18 +99,20 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(ObservabilityMiddleware)
+
     register_exception_handlers(app)
 
     app.include_router(health.router)
     app.include_router(api_router)
+    app.include_router(metrics_router)
+    app.include_router(web_router)
 
     app.mount(
         "/static",
         StaticFiles(directory=PACKAGE_DIR / "static"),
         name="static",
     )
-
-    app.include_router(web_router)
 
     return app
 

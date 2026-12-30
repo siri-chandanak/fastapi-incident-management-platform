@@ -86,27 +86,55 @@ async def unexpected_error_handler(
     exc: Exception,
 ) -> JSONResponse:
 
-    logger.exception(
-        "Unexpected error processing %s %s",
-        request.method,
-        request.url.path,
-        exc_info=exc,
+    # Retrieve the correlation ID before using it.
+    request_id = getattr(
+        request.state,
+        "request_id",
+        None,
     )
 
-    response = ErrorResponse(
+    # Use the route template instead of the raw request URL.
+    route = getattr(
+        request.scope.get("route"),
+        "path",
+        "unmatched",
+    )
+
+    # Log the exception with structured request metadata.
+    logger.exception(
+        "Unexpected error processing HTTP request",
+        exc_info=exc,
+        extra={
+            "request_id": request_id or "-",
+            "http_method": request.method,
+            "http_route": route,
+            "status_code": 500,
+        },
+    )
+
+    # Do not expose internal exception details to the client.
+    error_response = ErrorResponse(
         error=ErrorDetail(
             code="INTERNAL_SERVER_ERROR",
             message="An unexpected server error occurred",
         )
     )
 
-    return JSONResponse(
+    response = JSONResponse(
         status_code=500,
-        content=response.model_dump(mode="json"),
+        content=error_response.model_dump(mode="json"),
     )
+
+    # Unexpected error responses may be generated outside
+    # the observability middleware.
+    if request_id:
+        response.headers["X-Request-ID"] = request_id
+
+    return response
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+
     app.add_exception_handler(
         AppError,
         application_error_handler,

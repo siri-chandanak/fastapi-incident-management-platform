@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import asyncpg
@@ -37,6 +38,10 @@ async def readiness(
 
     try:
         await check_database(request.app.state.db_engine)
+        await asyncio.wait_for(
+            request.app.state.redis_client.ping(),
+            timeout=2.0,
+        )
 
     except (
         SQLAlchemyError,

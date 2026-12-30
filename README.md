@@ -856,6 +856,22 @@ Open http://127.0.0.1:8000/login.
 python -m pytest tests/test_web.py -v
 ```
 
+## Observability
+
+The application provides structured JSON logs,
+request correlation IDs and Prometheus metrics.
+
+Every HTTP request receives an X-Request-ID header.
+
+Endpoints:
+
+- `/health/live` - application liveness
+- `/health/ready` - dependency readiness
+- `/metrics` - Prometheus metrics
+
+Metrics must be restricted to trusted monitoring systems
+in production.
+
 ## Project Status
 
 Under active development.
@@ -888,10 +904,10 @@ Under active development.
 - [x] AWS S3 integration
 - [x] Incident notifications
 - [x] Jinja2 frontend
+- [x] Structured logging and observability
 
 ### Upcoming Modules
 
-- [ ] Structured logging and observability
 - [ ] Comprehensive integration testing
 - [ ] Production containerization
 - [ ] GitHub Actions CI/CD
