@@ -9,11 +9,13 @@ from incident_platform.core.enums import (
     UserRole,
 )
 from incident_platform.core.exceptions import (
+    ConflictError,
     ForbiddenError,
     ResourceNotFoundError,
     UnauthorizedError,
 )
 from incident_platform.core.permissions import (
+    can_assign_incident,
     can_delete_incident,
     can_edit_incident,
     can_view_incident,
@@ -28,6 +30,7 @@ from incident_platform.repositories.incident import (
 )
 from incident_platform.repositories.user import UserRepository
 from incident_platform.schemas.incident import (
+    IncidentAssignmentUpdate,
     IncidentCreate,
     IncidentResponse,
     IncidentUpdate,
@@ -301,3 +304,55 @@ class IncidentService:
             incident.deleted_at = datetime.now(UTC)
 
             await self._session.flush()
+
+    async def assign_incident(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        payload: IncidentAssignmentUpdate,
+    ) -> IncidentResponse:
+
+        async with self._session.begin():
+            # Coordinate with Step 8 user administration.
+            await self._users.lock_user_administration()
+
+            actor = await self._get_actor(
+                actor_id,
+                for_update=True,
+            )
+
+            if not can_assign_incident(actor):
+                raise ForbiddenError("Administrator permissions required")
+
+            if payload.assignee_id is not None:
+                engineer = await self._users.get_by_id_fresh(
+                    payload.assignee_id,
+                    for_update=True,
+                )
+
+                if engineer is None:
+                    raise ResourceNotFoundError("Engineer not found")
+
+                if engineer.role != UserRole.ENGINEER or not engineer.is_active:
+                    raise ConflictError("Assignee must be an active engineer")
+
+            incident = await self._get_visible_incident(
+                incident_id,
+                actor,
+                for_update=True,
+            )
+
+            if incident.status in {
+                IncidentStatus.RESOLVED,
+                IncidentStatus.CLOSED,
+            }:
+                raise ConflictError("Cannot change assignment of a resolved or closed incident")
+
+            incident.assignee_id = payload.assignee_id
+
+            await self._session.flush()
+            await self._session.refresh(incident)
+
+            response = IncidentResponse.model_validate(incident)
+
+        return response

@@ -14,6 +14,7 @@ from incident_platform.core.enums import (
 )
 from incident_platform.schemas.error import ErrorResponse
 from incident_platform.schemas.incident import (
+    IncidentAssignmentUpdate,
     IncidentCreate,
     IncidentResponse,
     IncidentUpdate,
@@ -142,4 +143,25 @@ async def delete_incident(
 
     return Response(
         status_code=status.HTTP_204_NO_CONTENT,
+    )
+
+
+@router.patch(
+    "/{incident_id}/assignment",
+    response_model=IncidentResponse,
+    responses={
+        409: {"model": ErrorResponse},
+    },
+)
+async def assign_incident(
+    incident_id: UUID,
+    payload: IncidentAssignmentUpdate,
+    administrator: AdministratorUser,
+    service: IncidentServiceDependency,
+) -> IncidentResponse:
+
+    return await service.assign_incident(
+        actor_id=administrator.id,
+        incident_id=incident_id,
+        payload=payload,
     )
