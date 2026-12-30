@@ -1,0 +1,107 @@
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+PACKAGE_DIR = Path(__file__).resolve().parents[1]
+
+templates = Jinja2Templates(directory=PACKAGE_DIR / "templates")
+
+router = APIRouter(
+    include_in_schema=False,
+)
+
+
+PAGE_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' blob:; "
+        "connect-src 'self'; "
+        "base-uri 'none'; "
+        "object-src 'none'; "
+        "frame-ancestors 'none'; "
+        "form-action 'self'"
+    ),
+}
+
+
+def render_auth(
+    request: Request,
+    mode: str,
+    title: str,
+) -> HTMLResponse:
+
+    return templates.TemplateResponse(
+        request=request,
+        name="auth.html",
+        context={
+            "mode": mode,
+            "title": title,
+        },
+        headers=PAGE_HEADERS,
+    )
+
+
+@router.get("/")
+async def home():
+    return RedirectResponse(
+        url="/dashboard",
+        status_code=303,
+    )
+
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return render_auth(
+        request,
+        "login",
+        "Sign in",
+    )
+
+
+@router.get("/register", response_class=HTMLResponse)
+async def register_page(request: Request):
+    return render_auth(
+        request,
+        "register",
+        "Create account",
+    )
+
+
+@router.get("/forgot-password", response_class=HTMLResponse)
+async def forgot_password_page(request: Request):
+    return render_auth(
+        request,
+        "forgot",
+        "Forgot password",
+    )
+
+
+@router.get("/reset-password", response_class=HTMLResponse)
+async def reset_password_page(request: Request):
+    return render_auth(
+        request,
+        "reset",
+        "Reset password",
+    )
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+async def dashboard_page(request: Request):
+
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context={
+            "title": "Incident dashboard",
+            "authenticated_shell": True,
+        },
+        headers=PAGE_HEADERS,
+    )

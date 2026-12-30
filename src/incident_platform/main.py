@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from secrets import token_urlsafe
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from incident_platform.api.v1.endpoints import health
 from incident_platform.api.v1.router import api_router
@@ -26,6 +27,8 @@ from incident_platform.db.session import (
 from incident_platform.storage.factory import (
     create_attachment_storage,
 )
+from incident_platform.web.router import PACKAGE_DIR
+from incident_platform.web.router import router as web_router
 
 
 @asynccontextmanager
@@ -93,6 +96,14 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(api_router)
+
+    app.mount(
+        "/static",
+        StaticFiles(directory=PACKAGE_DIR / "static"),
+        name="static",
+    )
+
+    app.include_router(web_router)
 
     return app
 
