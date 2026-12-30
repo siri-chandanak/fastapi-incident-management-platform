@@ -1,4 +1,5 @@
 from typing import Annotated
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import (
@@ -9,7 +10,6 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
 
 from incident_platform.api.dependencies import (
     AdministratorUser,
@@ -364,7 +364,7 @@ async def list_attachments(
 
 @router.get(
     "/{incident_id}/attachments/{attachment_id}/download",
-    response_class=FileResponse,
+    response_class=Response,
 )
 async def download_attachment(
     incident_id: UUID,
@@ -372,7 +372,7 @@ async def download_attachment(
     user: CurrentUser,
     service: IncidentServiceDependency,
     storage: AttachmentStorageDependency,
-) -> FileResponse:
+) -> Response:
 
     attachment, object_key = await service.get_attachment_download(
         actor_id=user.id,
@@ -380,14 +380,18 @@ async def download_attachment(
         attachment_id=attachment_id,
     )
 
-    path = await storage.download_path(object_key)
+    data = await storage.read(object_key)
 
-    return FileResponse(
-        path=path,
+    filename = quote(
+        attachment.original_filename,
+        safe="",
+    )
+
+    return Response(
+        content=data,
         media_type=attachment.content_type,
-        filename=attachment.original_filename,
-        content_disposition_type="attachment",
         headers={
+            "Content-Disposition": (f"attachment; filename*=UTF-8''{filename}"),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },

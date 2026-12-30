@@ -731,6 +731,56 @@ phase.
 INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_attachments.py -v
 ```
 
+## S3-Compatible Attachment Storage
+
+The application supports interchangeable local filesystem
+and S3-compatible attachment storage backends.
+
+Features:
+
+- Storage abstraction using a Python Protocol
+- AWS S3 integration using Boto3
+- Local MinIO object storage
+- Private attachment buckets
+- Authenticated attachment downloads
+- Bounded worker-thread execution
+- Storage failure handling
+- Mocked AWS integration tests using Moto
+
+### Local MinIO
+
+```bash
+docker compose up -d minio
+```
+
+- S3 API: http://127.0.0.1:9000
+- MinIO Console: http://127.0.0.1:9001
+
+### Storage Configuration
+
+```dotenv
+INCIDENT_ATTACHMENT_BACKEND=s3
+INCIDENT_S3_BUCKET=incident-attachments
+INCIDENT_S3_REGION=us-east-1
+INCIDENT_S3_ENDPOINT_URL=http://127.0.0.1:9000
+```
+
+Configure local credentials through environment variables.
+Production AWS deployments should use restricted IAM roles.
+
+Existing local attachments must be migrated before switching
+the storage backend:
+
+```bash
+python -m incident_platform.cli.migrate_attachments
+```
+
+### Run S3 Tests
+
+```bash
+python -m pytest tests/test_s3_storage.py -v
+```
+
 ## Project Status
 
 Under active development.
@@ -760,10 +810,10 @@ Under active development.
 - [x] Advanced filtering and pagination
 - [x] Comment management
 - [x] Screenshot upload and validation
+- [x] AWS S3 integration
 
 ### Upcoming Modules
 
-- [ ] AWS S3 integration
 - [ ] Incident notifications
 - [ ] Jinja2 frontend
 - [ ] Structured logging and observability

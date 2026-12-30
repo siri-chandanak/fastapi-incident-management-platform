@@ -66,9 +66,7 @@ from incident_platform.schemas.incident import (
 from incident_platform.schemas.status_history import (
     StatusHistoryResponse,
 )
-from incident_platform.storage.local import (
-    LocalAttachmentStorage,
-)
+from incident_platform.storage.base import AttachmentStorage
 
 logger = logging.getLogger(__name__)
 
@@ -624,7 +622,7 @@ class IncidentService:
         file: BinaryIO,
         filename: str | None,
         content_type: str | None,
-        storage: LocalAttachmentStorage,
+        storage: AttachmentStorage,
     ) -> AttachmentResponse:
 
         # Check permission before expensive image processing.
@@ -649,6 +647,7 @@ class IncidentService:
         await storage.write(
             object_key,
             screenshot.data,
+            screenshot.content_type,
         )
 
         commit_started = False

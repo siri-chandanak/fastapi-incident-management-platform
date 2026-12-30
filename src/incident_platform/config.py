@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -124,7 +125,16 @@ class RedisSettings(BaseSettings):
 
 
 class AttachmentSettings(BaseSettings):
+    attachment_backend: Literal["local", "s3"] = "local"
+
     attachment_directory: Path = Path("var/attachments")
+
+    s3_bucket: str = "incident-attachments"
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str | None = None
+
+    s3_access_key_id: SecretStr | None = None
+    s3_secret_access_key: SecretStr | None = None
 
     model_config = SettingsConfigDict(
         env_file=".env",
