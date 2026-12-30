@@ -30,6 +30,7 @@ async def application_error_handler(
     return JSONResponse(
         status_code=exc.status_code,
         content=response.model_dump(mode="json"),
+        headers=exc.headers,
     )
 
 
