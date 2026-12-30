@@ -639,6 +639,20 @@ PATCH /api/v1/incidents/{incident_id}/assignment
 - Assignment does not automatically change incident status
 - Resolved and closed incidents cannot be reassigned
 
+## Incident Lifecycle and Audit History
+
+PATCH /api/v1/incidents/{incident_id}/status
+
+GET /api/v1/incidents/{incident_id}/history
+
+- Explicit incident status state machine
+- Authorized engineer status transitions
+- Administrator-only closing and reopening
+- Transactional status updates and audit records
+- Actor, previous status, next status, timestamp and reason
+- Protection against concurrent duplicate transitions
+- Paginated status history
+
 ## Project Status
 
 Under active development.

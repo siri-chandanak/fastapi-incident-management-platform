@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import NullPool
 
 from incident_platform.config import get_redis_settings, get_settings
+from incident_platform.core.enums import (
+    UserRole,
+)
 from incident_platform.db.session import get_db_session
 from incident_platform.main import create_app
 from incident_platform.models import (
@@ -23,9 +26,6 @@ from incident_platform.models import (
     PasswordResetToken,
     StatusHistory,
     User,
-)
-from incident_platform.core.enums import (
-    UserRole,
 )
 
 TEST_DATABASE_NAME = "incident_test_db"
@@ -168,6 +168,7 @@ def cleanup_test_accounts():
 
     return cleanup
 
+
 @pytest_asyncio.fixture
 async def rbac_context(
     registration_context,
@@ -209,9 +210,7 @@ async def rbac_context(
             )
 
             await session.execute(
-                update(User)
-                .where(User.email == emails["engineer"])
-                .values(role=UserRole.ENGINEER)
+                update(User).where(User.email == emails["engineer"]).values(role=UserRole.ENGINEER)
             )
 
         # Authenticate all three accounts.

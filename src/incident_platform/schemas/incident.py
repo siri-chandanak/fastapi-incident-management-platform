@@ -69,3 +69,16 @@ class IncidentAssignmentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     assignee_id: UUID | None
+
+
+class IncidentStatusUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    status: IncidentStatus
+    reason: str = Field(
+        min_length=2,
+        max_length=1000,
+    )
