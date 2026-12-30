@@ -25,9 +25,7 @@ async def lifespan(
     engine = create_db_engine(settings)
 
     app.state.db_engine = engine
-    app.state.session_factory = create_session_factory(
-        engine
-    )
+    app.state.session_factory = create_session_factory(engine)
 
     try:
         yield
@@ -42,10 +40,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         debug=settings.debug,
-        description=(
-            "Incident tracking and management platform "
-            "for engineering and DevOps teams."
-        ),
+        description=("Incident tracking and management platform for engineering and DevOps teams."),
         lifespan=lifespan,
     )
 

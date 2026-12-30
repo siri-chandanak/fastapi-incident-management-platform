@@ -31,11 +31,7 @@ def test_database_ready(monkeypatch):
 
 def test_database_unavailable(monkeypatch):
 
-    database_check = AsyncMock(
-        side_effect=ConnectionError(
-            "Database connection failed"
-        )
-    )
+    database_check = AsyncMock(side_effect=ConnectionError("Database connection failed"))
 
     monkeypatch.setattr(
         health,
@@ -72,9 +68,7 @@ def test_liveness_when_database_unavailable(
     monkeypatch,
 ):
 
-    database_check = AsyncMock(
-        side_effect=ConnectionError
-    )
+    database_check = AsyncMock(side_effect=ConnectionError)
 
     monkeypatch.setattr(
         health,
