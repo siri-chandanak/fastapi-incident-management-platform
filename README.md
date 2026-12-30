@@ -91,6 +91,54 @@ Database design includes:
 
 Database schema changes are managed through Alembic.
 
+## Database Migrations
+
+Database schema migrations are managed using Alembic.
+
+### Generate a migration
+
+```bash
+python -m alembic revision --autogenerate -m "description"
+```
+
+### Review migration SQL
+
+```bash
+python -m alembic upgrade head --sql
+```
+
+### Apply migrations
+
+```bash
+python -m alembic upgrade head
+```
+
+### Check schema consistency
+
+```bash
+python -m alembic check
+```
+
+### PostgreSQL Integration Tests
+
+Create and migrate the dedicated test database:
+
+```bash
+docker compose exec postgres createdb -U incident_user incident_test_db
+
+INCIDENT_DB_NAME=incident_test_db python -m alembic upgrade head
+```
+
+Run all tests:
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest -v
+```
+
+Integration tests roll back their transactions after completion.
+Destructive migration tests must only be performed against
+the disposable test database.
+
 ## Project Status
 
 Under active development.
