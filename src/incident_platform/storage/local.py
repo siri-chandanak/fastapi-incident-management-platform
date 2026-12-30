@@ -7,6 +7,7 @@ from anyio import CapacityLimiter, to_thread
 
 from incident_platform.core.exceptions import AppError
 from incident_platform.core.uploads import (
+    MAX_FILE_SIZE,
     ValidatedScreenshot,
     validate_screenshot,
 )
@@ -81,6 +82,7 @@ class LocalAttachmentStorage:
         self,
         object_key: str,
         data: bytes,
+        content_type: str,
     ) -> None:
 
         try:
@@ -131,3 +133,37 @@ class LocalAttachmentStorage:
             object_key,
             limiter=self._limiter,
         )
+
+    def _read(self, object_key: str) -> bytes:
+        path = self._download_path(object_key)
+
+        with path.open("rb") as file:
+            data = file.read(MAX_FILE_SIZE + 1)
+
+        if len(data) > MAX_FILE_SIZE:
+            raise AppError(
+                message="Stored attachment exceeds size limit",
+                code="ATTACHMENT_STORAGE_ERROR",
+                status_code=503,
+            )
+
+        return data
+
+    async def read(self, object_key: str) -> bytes:
+
+        try:
+            return await to_thread.run_sync(
+                self._read,
+                object_key,
+                limiter=self._limiter,
+            )
+
+        except OSError as exc:
+            raise AppError(
+                message="Attachment storage unavailable",
+                code="ATTACHMENT_STORAGE_ERROR",
+                status_code=503,
+            ) from exc
+
+    async def aclose(self) -> None:
+        pass

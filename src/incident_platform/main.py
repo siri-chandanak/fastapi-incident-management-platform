@@ -23,8 +23,8 @@ from incident_platform.db.session import (
     create_db_engine,
     create_session_factory,
 )
-from incident_platform.storage.local import (
-    LocalAttachmentStorage,
+from incident_platform.storage.factory import (
+    create_attachment_storage,
 )
 
 
@@ -61,13 +61,14 @@ async def lifespan(
                 settings=redis_settings,
             )
 
-            attachment_settings = get_attachment_settings()
+            attachment_storage = create_attachment_storage(get_attachment_settings())
 
-            app.state.attachment_storage = LocalAttachmentStorage(
-                attachment_settings.attachment_directory
-            )
+            app.state.attachment_storage = attachment_storage
 
-            yield
+            try:
+                yield
+            finally:
+                await attachment_storage.aclose()
 
         finally:
             await redis_client.aclose()

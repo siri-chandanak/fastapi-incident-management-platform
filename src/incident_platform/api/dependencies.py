@@ -38,9 +38,7 @@ from incident_platform.services.password_reset import (
 )
 from incident_platform.services.user import UserService
 from incident_platform.services.user_admin import UserAdminService
-from incident_platform.storage.local import (
-    LocalAttachmentStorage,
-)
+from incident_platform.storage.base import AttachmentStorage
 
 DatabaseSession = Annotated[
     AsyncSession,
@@ -256,13 +254,13 @@ async def get_incident_service(
 
 def get_attachment_storage(
     request: Request,
-) -> LocalAttachmentStorage:
+) -> AttachmentStorage:
 
     return request.app.state.attachment_storage
 
 
 AttachmentStorageDependency = Annotated[
-    LocalAttachmentStorage,
+    AttachmentStorage,
     Depends(get_attachment_storage),
 ]
 
