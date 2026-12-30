@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,3 +56,30 @@ def test_home_redirect():
 
         assert response.status_code == 303
         assert response.headers["location"] == "/dashboard"
+
+
+def test_incident_detail_page():
+
+    incident_id = uuid4()
+
+    with TestClient(create_app()) as client:
+        response = client.get(f"/incidents/{incident_id}")
+
+        assert response.status_code == 200
+
+        assert str(incident_id) in response.text
+
+        assert 'id="edit-form"' in response.text
+        assert 'id="assignment-form"' in response.text
+        assert 'id="status-form"' in response.text
+        assert 'id="comment-form"' in response.text
+        assert 'id="attachment-form"' in response.text
+
+
+def test_incident_javascript_asset():
+
+    with TestClient(create_app()) as client:
+        response = client.get("/static/incident.js")
+
+        assert response.status_code == 200
+        assert response.content
