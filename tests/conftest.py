@@ -13,7 +13,11 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-from incident_platform.config import get_redis_settings, get_settings
+from incident_platform.config import (
+    get_attachment_settings,
+    get_redis_settings,
+    get_settings,
+)
 from incident_platform.core.enums import (
     UserRole,
 )
@@ -243,3 +247,23 @@ async def rbac_context(
             session_factory,
             list(emails.values()),
         )
+
+
+@pytest.fixture(autouse=True)
+def isolate_attachment_directory(
+    monkeypatch,
+    tmp_path,
+):
+
+    monkeypatch.setenv(
+        "INCIDENT_ATTACHMENT_DIRECTORY",
+        str(tmp_path / "attachments"),
+    )
+
+    get_attachment_settings.cache_clear()
+
+    try:
+        yield
+
+    finally:
+        get_attachment_settings.cache_clear()

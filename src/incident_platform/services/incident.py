@@ -1,5 +1,7 @@
+import logging
 from datetime import UTC, datetime
-from uuid import UUID
+from typing import BinaryIO
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +11,7 @@ from incident_platform.core.enums import (
     UserRole,
 )
 from incident_platform.core.exceptions import (
+    AppError,
     ConflictError,
     ForbiddenError,
     ResourceNotFoundError,
@@ -25,10 +28,14 @@ from incident_platform.core.transitions import (
     validate_status_transition,
 )
 from incident_platform.models import (
+    Attachment,
     Comment,
     Incident,
     StatusHistory,
     User,
+)
+from incident_platform.repositories.attachment import (
+    AttachmentRepository,
 )
 from incident_platform.repositories.comment import (
     CommentRepository,
@@ -40,6 +47,9 @@ from incident_platform.repositories.status_history import (
     StatusHistoryRepository,
 )
 from incident_platform.repositories.user import UserRepository
+from incident_platform.schemas.attachment import (
+    AttachmentResponse,
+)
 from incident_platform.schemas.comment import (
     CommentCreate,
     CommentResponse,
@@ -56,6 +66,11 @@ from incident_platform.schemas.incident import (
 from incident_platform.schemas.status_history import (
     StatusHistoryResponse,
 )
+from incident_platform.storage.local import (
+    LocalAttachmentStorage,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class IncidentService:
@@ -600,3 +615,150 @@ class IncidentService:
             repository = CommentRepository(self._session)
 
             await repository.delete(comment)
+
+    async def upload_attachment(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        *,
+        file: BinaryIO,
+        filename: str | None,
+        content_type: str | None,
+        storage: LocalAttachmentStorage,
+    ) -> AttachmentResponse:
+
+        # Check permission before expensive image processing.
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+        screenshot = await storage.prepare(
+            file,
+            filename,
+            content_type,
+        )
+
+        attachment_id = uuid4()
+
+        object_key = f"incidents/{incident_id}/{attachment_id}{screenshot.extension}"
+
+        await storage.write(
+            object_key,
+            screenshot.data,
+        )
+
+        commit_started = False
+
+        try:
+            async with self._session.begin():
+                # Revalidate authorization after file processing.
+                actor = await self._get_actor(
+                    actor_id,
+                    for_update=True,
+                )
+
+                await self._get_visible_incident(
+                    incident_id,
+                    actor,
+                    for_update=True,
+                )
+
+                repository = AttachmentRepository(self._session)
+
+                attachment = await repository.create(
+                    Attachment(
+                        id=attachment_id,
+                        incident_id=incident_id,
+                        uploaded_by=actor.id,
+                        original_filename=screenshot.filename,
+                        object_key=object_key,
+                        content_type=screenshot.content_type,
+                        size_bytes=screenshot.size_bytes,
+                    )
+                )
+
+                response = AttachmentResponse.model_validate(attachment)
+
+                commit_started = True
+
+        except Exception:
+            # Compensate after a known pre-commit failure.
+            if not commit_started:
+                try:
+                    await storage.delete(object_key)
+
+                except (OSError, AppError):
+                    logger.warning("Attachment cleanup failed")
+
+            # A failed commit acknowledgement can have an
+            # uncertain outcome. Preserve the file for reconciliation.
+            else:
+                logger.warning("Attachment transaction outcome is uncertain")
+
+            raise
+
+        return response
+
+    async def list_attachments(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[AttachmentResponse]:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+            repository = AttachmentRepository(self._session)
+
+            attachments = await repository.list_by_incident(
+                incident_id,
+                limit=limit,
+                offset=offset,
+            )
+
+            response = [AttachmentResponse.model_validate(attachment) for attachment in attachments]
+
+        return response
+
+    async def get_attachment_download(
+        self,
+        actor_id: UUID,
+        incident_id: UUID,
+        attachment_id: UUID,
+    ) -> tuple[AttachmentResponse, str]:
+
+        async with self._session.begin():
+            actor = await self._get_actor(actor_id)
+
+            await self._get_visible_incident(
+                incident_id,
+                actor,
+            )
+
+            repository = AttachmentRepository(self._session)
+
+            attachment = await repository.get_by_id(
+                incident_id,
+                attachment_id,
+            )
+
+            if attachment is None:
+                raise ResourceNotFoundError("Attachment not found")
+
+            response = AttachmentResponse.model_validate(attachment)
+
+            object_key = attachment.object_key
+
+        return response, object_key

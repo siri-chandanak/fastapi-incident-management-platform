@@ -684,6 +684,53 @@ Features:
 - Paginated comment retrieval
 - Transactional operations
 
+## Incident Attachments
+
+The application supports secure screenshot uploads using
+multipart/form-data, Pillow image validation, private local
+storage and PostgreSQL attachment metadata.
+
+### Attachment Endpoints
+
+| Method | Endpoint |
+|---|---|
+| POST | /api/v1/incidents/{incident_id}/attachments |
+| GET | /api/v1/incidents/{incident_id}/attachments |
+| GET | /api/v1/incidents/{incident_id}/attachments/{attachment_id}/download |
+
+### Attachment Validation
+
+- Supported formats: PNG, JPEG and WebP
+- Maximum file size: 10 MiB
+- Maximum image resolution: 12 million pixels
+- Actual image decoding and format validation
+- MIME type verification
+- Animated image rejection
+- Image normalization and metadata removal
+- Server-generated storage object keys
+- Private filesystem storage
+- Authenticated downloads
+- Incident-level ownership enforcement
+
+### Configuration
+
+```dotenv
+INCIDENT_ATTACHMENT_DIRECTORY=var/attachments
+```
+
+Actual screenshot files are stored outside PostgreSQL.
+The database maintains attachment metadata and object keys.
+
+Local filesystem storage is intended for development.
+AWS S3 integration will replace it in the next implementation
+phase.
+
+### Run Attachment Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_attachments.py -v
+```
+
 ## Project Status
 
 Under active development.
@@ -712,10 +759,10 @@ Under active development.
 - [x] Incident status transitions and audit history
 - [x] Advanced filtering and pagination
 - [x] Comment management
+- [x] Screenshot upload and validation
 
 ### Upcoming Modules
 
-- [ ] Screenshot upload and validation
 - [ ] AWS S3 integration
 - [ ] Incident notifications
 - [ ] Jinja2 frontend

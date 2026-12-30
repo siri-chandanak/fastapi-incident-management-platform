@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -120,6 +121,21 @@ class RedisSettings(BaseSettings):
         env_prefix="INCIDENT_",
         extra="ignore",
     )
+
+
+class AttachmentSettings(BaseSettings):
+    attachment_directory: Path = Path("var/attachments")
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="INCIDENT_",
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_attachment_settings() -> AttachmentSettings:
+    return AttachmentSettings()
 
 
 @lru_cache
