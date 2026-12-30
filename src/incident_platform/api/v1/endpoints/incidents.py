@@ -8,14 +8,11 @@ from incident_platform.api.dependencies import (
     CurrentUser,
     IncidentServiceDependency,
 )
-from incident_platform.core.enums import (
-    IncidentSeverity,
-    IncidentStatus,
-)
 from incident_platform.schemas.error import ErrorResponse
 from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
     IncidentCreate,
+    IncidentFilters,
     IncidentResponse,
     IncidentStatusUpdate,
     IncidentUpdate,
@@ -60,22 +57,28 @@ async def create_incident(
 async def list_incidents(
     user: CurrentUser,
     service: IncidentServiceDependency,
-    severity: IncidentSeverity | None = None,
-    incident_status: Annotated[
-        IncidentStatus | None,
-        Query(alias="status"),
-    ] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    response: Response,
+    filters: Annotated[IncidentFilters, Query()],
 ) -> list[IncidentResponse]:
 
-    return await service.list_incidents(
+    incidents, has_more = await service.list_incidents(
         actor_id=user.id,
-        severity=severity,
-        incident_status=incident_status,
-        limit=limit,
-        offset=offset,
+        filters=filters,
     )
+
+    response.headers["X-Has-More"] = "true" if has_more else "false"
+
+    if has_more and incidents:
+        last_incident = incidents[-1]
+
+        response.headers["X-Next-Before-Created-At"] = last_incident.created_at.isoformat()
+
+        response.headers["X-Next-Before-Id"] = str(last_incident.id)
+
+        if filters.before_id is None:
+            response.headers["X-Next-Offset"] = str(filters.offset + filters.limit)
+
+    return incidents
 
 
 @router.get(

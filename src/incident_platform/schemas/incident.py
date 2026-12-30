@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from incident_platform.core.enums import (
     IncidentSeverity,
@@ -82,3 +82,62 @@ class IncidentStatusUpdate(BaseModel):
         min_length=2,
         max_length=1000,
     )
+
+
+class IncidentFilters(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    severity: IncidentSeverity | None = None
+    status: IncidentStatus | None = None
+
+    assignee_id: UUID | None = None
+    reporter_id: UUID | None = None
+
+    unassigned: bool | None = None
+
+    created_from: AwareDatetime | None = None
+    created_to: AwareDatetime | None = None
+
+    q: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+
+    limit: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+    )
+
+    offset: int = Field(
+        default=0,
+        ge=0,
+    )
+
+    before_created_at: AwareDatetime | None = None
+    before_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_filters(self):
+
+        if (
+            self.created_from is not None
+            and self.created_to is not None
+            and self.created_from >= self.created_to
+        ):
+            raise ValueError("created_from must be earlier than created_to")
+
+        if self.unassigned is True and self.assignee_id is not None:
+            raise ValueError("Cannot combine unassigned=true with assignee_id")
+
+        if (self.before_created_at is None) != (self.before_id is None):
+            raise ValueError("Both cursor fields are required")
+
+        if self.before_id is not None and self.offset != 0:
+            raise ValueError("Cannot combine cursor and offset pagination")
+
+        return self

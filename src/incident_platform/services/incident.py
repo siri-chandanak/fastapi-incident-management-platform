@@ -5,7 +5,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from incident_platform.core.enums import (
-    IncidentSeverity,
     IncidentStatus,
     UserRole,
 )
@@ -40,6 +39,7 @@ from incident_platform.repositories.user import UserRepository
 from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
     IncidentCreate,
+    IncidentFilters,
     IncidentResponse,
     IncidentStatusUpdate,
     IncidentUpdate,
@@ -178,26 +178,20 @@ class IncidentService:
         self,
         actor_id: UUID,
         *,
-        severity: IncidentSeverity | None = None,
-        incident_status: IncidentStatus | None = None,
-        limit: int = 20,
-        offset: int = 0,
-    ) -> list[IncidentResponse]:
+        filters: IncidentFilters,
+    ) -> tuple[list[IncidentResponse], bool]:
 
         async with self._session.begin():
             actor = await self._get_actor(actor_id)
 
-            incidents = await self._repository.list_incidents(
-                reporter_id=self._reporter_scope(actor),
-                severity=severity,
-                incident_status=incident_status,
-                limit=limit,
-                offset=offset,
+            incidents, has_more = await self._repository.list_incidents(
+                filters=filters,
+                reporter_scope=self._reporter_scope(actor),
             )
 
             response = [IncidentResponse.model_validate(incident) for incident in incidents]
 
-        return response
+        return response, has_more
 
     async def get_incident(
         self,

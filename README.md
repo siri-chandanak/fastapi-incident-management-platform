@@ -653,6 +653,19 @@ GET /api/v1/incidents/{incident_id}/history
 - Protection against concurrent duplicate transitions
 - Paginated status history
 
+## Advanced Incident Queries
+
+- Severity and status filtering
+- Reporter and assignee filtering
+- Assigned and unassigned incident filtering
+- Timezone-aware date-range filtering
+- Case-insensitive title and description search
+- Limit-offset pagination
+- Keyset pagination using creation timestamp and UUID
+- X-Has-More and next-page response headers
+- SQL-level resource authorization
+- PostgreSQL query-plan analysis
+
 ## Project Status
 
 Under active development.
