@@ -627,6 +627,18 @@ Integration tests cover:
 Integration tests use the dedicated incident_test_db database
 and targeted cleanup of test records.
 
+## Incident Assignment
+
+PATCH /api/v1/incidents/{incident_id}/assignment
+
+- Administrator-only assignment and reassignment
+- Active engineer eligibility validation
+- Nullable assignment for unassigning incidents
+- Transactional row-level locking
+- Assignment-based incident modification permissions
+- Assignment does not automatically change incident status
+- Resolved and closed incidents cannot be reassigned
+
 ## Project Status
 
 Under active development.

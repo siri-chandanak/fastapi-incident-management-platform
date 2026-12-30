@@ -63,3 +63,9 @@ class IncidentResponse(IncidentCreate):
 
     created_at: datetime
     updated_at: datetime
+
+
+class IncidentAssignmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assignee_id: UUID | None

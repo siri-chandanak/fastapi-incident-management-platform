@@ -3,8 +3,9 @@ from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
+import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -23,8 +24,13 @@ from incident_platform.models import (
     StatusHistory,
     User,
 )
+from incident_platform.core.enums import (
+    UserRole,
+)
 
 TEST_DATABASE_NAME = "incident_test_db"
+REGISTER_URL = "/api/v1/auth/register"
+LOGIN_URL = "/api/v1/auth/login"
 
 
 @pytest.fixture
@@ -161,3 +167,80 @@ def cleanup_test_accounts():
             await session.execute(delete(User).where(User.email.in_(emails)))
 
     return cleanup
+
+@pytest_asyncio.fixture
+async def rbac_context(
+    registration_context,
+    cleanup_test_accounts,
+):
+    client, session_factory, base_email = registration_context
+
+    emails = {
+        "admin": f"admin-{base_email}",
+        "engineer": f"engineer-{base_email}",
+        "reporter": f"reporter-{base_email}",
+    }
+
+    users = {}
+    headers = {}
+
+    try:
+        # Register three independent test accounts.
+        for name, email in emails.items():
+            response = await client.post(
+                REGISTER_URL,
+                json={
+                    "name": f"Test {name}",
+                    "email": email,
+                    "password": "example-only-long-password",
+                },
+            )
+
+            assert response.status_code == 201, response.text
+
+            users[name] = response.json()
+
+        # Assign roles directly through the test database.
+        async with session_factory.begin() as session:
+            await session.execute(
+                update(User)
+                .where(User.email == emails["admin"])
+                .values(role=UserRole.ADMINISTRATOR)
+            )
+
+            await session.execute(
+                update(User)
+                .where(User.email == emails["engineer"])
+                .values(role=UserRole.ENGINEER)
+            )
+
+        # Authenticate all three accounts.
+        for name, email in emails.items():
+            response = await client.post(
+                LOGIN_URL,
+                json={
+                    "email": email,
+                    "password": "example-only-long-password",
+                },
+            )
+
+            assert response.status_code == 200, response.text
+
+            token = response.json()["access_token"]
+
+            headers[name] = {
+                "Authorization": f"Bearer {token}",
+            }
+
+        yield (
+            client,
+            session_factory,
+            users,
+            headers,
+        )
+
+    finally:
+        await cleanup_test_accounts(
+            session_factory,
+            list(emails.values()),
+        )
