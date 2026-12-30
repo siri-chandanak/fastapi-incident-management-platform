@@ -781,6 +781,40 @@ python -m incident_platform.cli.migrate_attachments
 python -m pytest tests/test_s3_storage.py -v
 ```
 
+## Incident Notifications
+
+The application sends asynchronous background email
+notifications through SMTP.
+
+Notification events include:
+
+- Engineer assignment
+- Engineer reassignment
+- Engineer unassignment
+- Incident status transitions
+
+Notifications are scheduled only after successful
+database transactions.
+
+Features:
+
+- FastAPI BackgroundTasks
+- Existing SMTP and Mailpit integration
+- Active recipient validation
+- Recipient deduplication
+- No notifications for unchanged assignments
+- No notifications for rejected operations
+
+Background notifications are best-effort and are not a
+durable message queue. Production delivery guarantees
+require additional retry and outbox infrastructure.
+
+### Run Notification Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_notifications.py -v
+```
+
 ## Project Status
 
 Under active development.
@@ -811,10 +845,10 @@ Under active development.
 - [x] Comment management
 - [x] Screenshot upload and validation
 - [x] AWS S3 integration
+- [x] Incident notifications
 
 ### Upcoming Modules
 
-- [ ] Incident notifications
 - [ ] Jinja2 frontend
 - [ ] Structured logging and observability
 - [ ] Comprehensive integration testing

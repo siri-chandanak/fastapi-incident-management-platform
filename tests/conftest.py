@@ -31,6 +31,10 @@ from incident_platform.models import (
     StatusHistory,
     User,
 )
+from incident_platform.services.email import EmailService
+from incident_platform.services.notifications import (
+    IncidentNotification,
+)
 
 TEST_DATABASE_NAME = "incident_test_db"
 REGISTER_URL = "/api/v1/auth/register"
@@ -267,3 +271,23 @@ def isolate_attachment_directory(
 
     finally:
         get_attachment_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def incident_notifications(monkeypatch):
+
+    messages: list[IncidentNotification] = []
+
+    def capture(
+        self,
+        notification: IncidentNotification,
+    ) -> None:
+        messages.append(notification)
+
+    monkeypatch.setattr(
+        EmailService,
+        "send_incident_notification",
+        capture,
+    )
+
+    return messages

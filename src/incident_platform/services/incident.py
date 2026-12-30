@@ -66,6 +66,9 @@ from incident_platform.schemas.incident import (
 from incident_platform.schemas.status_history import (
     StatusHistoryResponse,
 )
+from incident_platform.services.notifications import (
+    IncidentNotification,
+)
 from incident_platform.storage.base import AttachmentStorage
 
 logger = logging.getLogger(__name__)
@@ -338,7 +341,7 @@ class IncidentService:
         actor_id: UUID,
         incident_id: UUID,
         payload: IncidentAssignmentUpdate,
-    ) -> IncidentResponse:
+    ) -> tuple[IncidentResponse, list[IncidentNotification]]:
 
         async with self._session.begin():
             # Coordinate with Step 8 user administration.
@@ -376,6 +379,7 @@ class IncidentService:
             }:
                 raise ConflictError("Cannot change assignment of a resolved or closed incident")
 
+            previous_assignee_id = incident.assignee_id
             incident.assignee_id = payload.assignee_id
 
             await self._session.flush()
@@ -383,14 +387,31 @@ class IncidentService:
 
             response = IncidentResponse.model_validate(incident)
 
-        return response
+            notifications: list[IncidentNotification] = []
+
+            if previous_assignee_id != incident.assignee_id:
+                notifications = await self._build_notifications(
+                    incident_id=incident.id,
+                    actor_id=actor.id,
+                    recipient_ids={
+                        incident.reporter_id,
+                        previous_assignee_id,
+                        incident.assignee_id,
+                    },
+                    subject="Incident assignment updated",
+                    message=(
+                        "The engineer assignment for an incident associated with you has changed."
+                    ),
+                )
+
+        return response, notifications
 
     async def change_status(
         self,
         actor_id: UUID,
         incident_id: UUID,
         payload: IncidentStatusUpdate,
-    ) -> IncidentResponse:
+    ) -> tuple[IncidentResponse, list[IncidentNotification]]:
 
         async with self._session.begin():
             actor = await self._get_actor(
@@ -441,7 +462,22 @@ class IncidentService:
 
             response = IncidentResponse.model_validate(incident)
 
-        return response
+            notifications = await self._build_notifications(
+                incident_id=incident.id,
+                actor_id=actor.id,
+                recipient_ids={
+                    incident.reporter_id,
+                    incident.assignee_id,
+                },
+                subject="Incident status updated",
+                message=(
+                    f"Incident status changed from "
+                    f"{previous_status.value} "
+                    f"to {incident.status.value}."
+                ),
+            )
+
+        return response, notifications
 
     async def list_status_history(
         self,
@@ -761,3 +797,37 @@ class IncidentService:
             object_key = attachment.object_key
 
         return response, object_key
+
+    async def _build_notifications(
+        self,
+        *,
+        incident_id: UUID,
+        actor_id: UUID,
+        recipient_ids: set[UUID | None],
+        subject: str,
+        message: str,
+    ) -> list[IncidentNotification]:
+
+        eligible_ids = {
+            user_id for user_id in recipient_ids if user_id is not None and user_id != actor_id
+        }
+
+        if not eligible_ids:
+            return []
+
+        result = await self._session.scalars(
+            select(User.email).where(
+                User.id.in_(eligible_ids),
+                User.is_active.is_(True),
+            )
+        )
+
+        return [
+            IncidentNotification(
+                recipient=email,
+                incident_id=incident_id,
+                subject=subject,
+                message=message,
+            )
+            for email in sorted(set(result.all()))
+        ]

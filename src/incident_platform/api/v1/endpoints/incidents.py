@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     File,
     Query,
     Response,
@@ -15,6 +16,7 @@ from incident_platform.api.dependencies import (
     AdministratorUser,
     AttachmentStorageDependency,
     CurrentUser,
+    EmailServiceDependency,
     IncidentServiceDependency,
 )
 from incident_platform.schemas.attachment import (
@@ -182,13 +184,23 @@ async def assign_incident(
     payload: IncidentAssignmentUpdate,
     administrator: AdministratorUser,
     service: IncidentServiceDependency,
+    background_tasks: BackgroundTasks,
+    email_service: EmailServiceDependency,
 ) -> IncidentResponse:
 
-    return await service.assign_incident(
+    incident, notifications = await service.assign_incident(
         actor_id=administrator.id,
         incident_id=incident_id,
         payload=payload,
     )
+
+    for notification in notifications:
+        background_tasks.add_task(
+            email_service.send_incident_notification,
+            notification,
+        )
+
+    return incident
 
 
 @router.patch(
@@ -203,13 +215,23 @@ async def change_incident_status(
     payload: IncidentStatusUpdate,
     user: CurrentUser,
     service: IncidentServiceDependency,
+    background_tasks: BackgroundTasks,
+    email_service: EmailServiceDependency,
 ) -> IncidentResponse:
 
-    return await service.change_status(
+    incident, notifications = await service.change_status(
         actor_id=user.id,
         incident_id=incident_id,
         payload=payload,
     )
+
+    for notification in notifications:
+        background_tasks.add_task(
+            email_service.send_incident_notification,
+            notification,
+        )
+
+    return incident
 
 
 @router.get(
