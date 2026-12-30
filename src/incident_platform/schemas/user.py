@@ -8,6 +8,7 @@ from pydantic import (
     EmailStr,
     Field,
     SecretStr,
+    StrictBool,
     StringConstraints,
     field_validator,
 )
@@ -60,3 +61,19 @@ class UserResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class UserRoleUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+
+    role: UserRole
+
+
+class UserActiveUpdate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+
+    is_active: StrictBool

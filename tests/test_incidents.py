@@ -3,7 +3,10 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from incident_platform.api.dependencies import get_current_user
+from incident_platform.core.enums import UserRole
 from incident_platform.main import create_app
+from incident_platform.models import User
 
 BASE_URL = "/api/v1/incidents"
 
@@ -16,8 +19,23 @@ VALID_INCIDENT = {
 
 @pytest.fixture
 def client():
-    with TestClient(create_app()) as test_client:
-        yield test_client
+
+    app = create_app()
+
+    administrator = User(
+        id=uuid4(),
+        role=UserRole.ADMINISTRATOR,
+        is_active=True,
+    )
+
+    app.dependency_overrides[get_current_user] = lambda: administrator
+
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+
+    finally:
+        app.dependency_overrides.clear()
 
 
 def create_test_incident(client):

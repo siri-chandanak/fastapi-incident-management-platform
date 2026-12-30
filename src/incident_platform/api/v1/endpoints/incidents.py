@@ -2,13 +2,31 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Query,
+    Request,
+    Response,
+    status,
+)
 
+from incident_platform.api.dependencies import (
+    AdministratorUser,
+    CurrentUser,
+)
 from incident_platform.core.enums import (
     IncidentSeverity,
     IncidentStatus,
 )
-from incident_platform.core.exceptions import ResourceNotFoundError
+from incident_platform.core.exceptions import (
+    ForbiddenError,
+    ResourceNotFoundError,
+)
+from incident_platform.core.permissions import (
+    can_edit_incident,
+    can_view_incident,
+)
+from incident_platform.models import User
 from incident_platform.schemas.error import ErrorResponse
 from incident_platform.schemas.incident import (
     IncidentCreate,
@@ -20,6 +38,9 @@ router = APIRouter(
     prefix="/incidents",
     tags=["Incidents"],
     responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
     },
 )
@@ -28,20 +49,42 @@ router = APIRouter(
 def get_store(
     request: Request,
 ) -> dict[UUID, IncidentResponse]:
+
     return request.app.state.incidents
 
 
-def get_incident_or_raise(
+def get_visible_incident(
     incidents: dict[UUID, IncidentResponse],
     incident_id: UUID,
+    user: User,
 ) -> IncidentResponse:
 
     incident = incidents.get(incident_id)
 
     if incident is None:
-        raise ResourceNotFoundError(f"Incident {incident_id} not found")
+        raise ResourceNotFoundError("Incident not found")
+
+    if not can_view_incident(
+        user,
+        reporter_id=incident.reporter_id,
+    ):
+        raise ResourceNotFoundError("Incident not found")
 
     return incident
+
+
+def require_incident_edit_permission(
+    user: User,
+    incident: IncidentResponse,
+) -> None:
+
+    if not can_edit_incident(
+        user,
+        reporter_id=incident.reporter_id,
+        assignee_id=incident.assignee_id,
+        status=incident.status,
+    ):
+        raise ForbiddenError("You cannot modify this incident")
 
 
 @router.post(
@@ -52,9 +95,11 @@ def get_incident_or_raise(
 async def create_incident(
     payload: IncidentCreate,
     request: Request,
+    user: CurrentUser,
 ) -> IncidentResponse:
 
     incidents = get_store(request)
+
     now = datetime.now(UTC)
 
     incident = IncidentResponse(
@@ -63,6 +108,8 @@ async def create_incident(
         description=payload.description,
         severity=payload.severity,
         status=IncidentStatus.OPEN,
+        reporter_id=user.id,
+        assignee_id=None,
         created_at=now,
         updated_at=now,
     )
@@ -76,8 +123,13 @@ async def create_incident(
     "",
     response_model=list[IncidentResponse],
 )
+@router.get(
+    "",
+    response_model=list[IncidentResponse],
+)
 async def list_incidents(
     request: Request,
+    user: CurrentUser,
     severity: IncidentSeverity | None = None,
     incident_status: Annotated[
         IncidentStatus | None,
@@ -87,7 +139,14 @@ async def list_incidents(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[IncidentResponse]:
 
-    incidents = list(get_store(request).values())
+    incidents = [
+        incident
+        for incident in get_store(request).values()
+        if can_view_incident(
+            user,
+            reporter_id=incident.reporter_id,
+        )
+    ]
 
     if severity is not None:
         incidents = [incident for incident in incidents if incident.severity == severity]
@@ -109,35 +168,42 @@ async def list_incidents(
 @router.get(
     "/{incident_id}",
     response_model=IncidentResponse,
-    responses={404: {"model": ErrorResponse}},
 )
 async def get_incident(
     incident_id: UUID,
     request: Request,
+    user: CurrentUser,
 ) -> IncidentResponse:
 
-    return get_incident_or_raise(
+    return get_visible_incident(
         get_store(request),
         incident_id,
+        user,
     )
 
 
 @router.put(
     "/{incident_id}",
     response_model=IncidentResponse,
-    responses={404: {"model": ErrorResponse}},
 )
 async def replace_incident(
     incident_id: UUID,
     payload: IncidentCreate,
     request: Request,
+    user: CurrentUser,
 ) -> IncidentResponse:
 
     incidents = get_store(request)
 
-    existing = get_incident_or_raise(
+    existing = get_visible_incident(
         incidents,
         incident_id,
+        user,
+    )
+
+    require_incident_edit_permission(
+        user,
+        existing,
     )
 
     updated = existing.model_copy(
@@ -155,19 +221,25 @@ async def replace_incident(
 @router.patch(
     "/{incident_id}",
     response_model=IncidentResponse,
-    responses={404: {"model": ErrorResponse}},
 )
 async def update_incident(
     incident_id: UUID,
     payload: IncidentUpdate,
     request: Request,
+    user: CurrentUser,
 ) -> IncidentResponse:
 
     incidents = get_store(request)
 
-    existing = get_incident_or_raise(
+    existing = get_visible_incident(
         incidents,
         incident_id,
+        user,
+    )
+
+    require_incident_edit_permission(
+        user,
+        existing,
     )
 
     changes = payload.model_dump(
@@ -189,18 +261,19 @@ async def update_incident(
 @router.delete(
     "/{incident_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={404: {"model": ErrorResponse}},
 )
 async def delete_incident(
     incident_id: UUID,
     request: Request,
+    administrator: AdministratorUser,
 ) -> Response:
 
     incidents = get_store(request)
 
-    get_incident_or_raise(
+    get_visible_incident(
         incidents,
         incident_id,
+        administrator,
     )
 
     del incidents[incident_id]

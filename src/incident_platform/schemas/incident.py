@@ -57,5 +57,9 @@ class IncidentResponse(IncidentCreate):
 
     id: UUID
     status: IncidentStatus
+
+    reporter_id: UUID
+    assignee_id: UUID | None = None
+
     created_at: datetime
     updated_at: datetime

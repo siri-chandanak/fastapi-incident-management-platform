@@ -221,6 +221,51 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 Configure INCIDENT_JWT_SECRET in the local environment.
 Never commit signing secrets to GitHub.
 
+## Role-Based Access Control
+
+The platform supports three roles:
+
+- Administrator
+- Engineer
+- Reporter
+
+All publicly registered users receive the Reporter role.
+
+Administrators can manage user roles and account
+activation status.
+
+Reporters can only view their own incidents.
+Engineers can view all incidents and edit assigned
+incidents.
+
+Incident deletion is restricted to administrators.
+
+### Bootstrap Administrator
+
+```bash
+python -m incident_platform.cli.create_admin --name "Platform Admin" --email admin@example.com
+```
+
+The command prompts interactively for the password.
+
+### Authorization Features
+
+- JWT authentication on protected endpoints
+- Role-based authorization dependencies
+- Resource-level ownership checks
+- Server-controlled incident ownership
+- Account deactivation enforcement
+- Privilege escalation prevention
+- Coordinated administrator mutation transactions
+- Authorization before filtering and pagination
+- PostgreSQL-backed security integration tests
+
+### Run RBAC Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_rbac.py -v
+```
+
 ## Project Status
 
 Under active development.
