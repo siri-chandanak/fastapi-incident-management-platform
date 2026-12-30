@@ -96,6 +96,37 @@ class EmailSettings(BaseSettings):
     )
 
 
+class RedisSettings(BaseSettings):
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
+
+    redis_max_connections: int = Field(
+        default=32,
+        ge=1,
+        le=200,
+    )
+
+    redis_timeout_seconds: float = Field(
+        default=2.0,
+        gt=0,
+        le=10,
+    )
+
+    rate_limit_namespace: str = "incident-platform:rl:v1"
+
+    rate_limit_key_secret: SecretStr = Field(min_length=32)
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="INCIDENT_",
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_redis_settings() -> RedisSettings:
+    return RedisSettings()
+
+
 @lru_cache
 def get_email_settings() -> EmailSettings:
     return EmailSettings()

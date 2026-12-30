@@ -8,12 +8,15 @@ from incident_platform.api.v1.endpoints import health
 from incident_platform.api.v1.router import api_router
 from incident_platform.config import (
     get_jwt_settings,
+    get_redis_settings,
     get_settings,
 )
 from incident_platform.core.error_handlers import (
     register_exception_handlers,
 )
 from incident_platform.core.jwt import JWTManager
+from incident_platform.core.rate_limit import RateLimiter
+from incident_platform.core.redis import create_redis_client
 from incident_platform.core.security import PasswordManager
 from incident_platform.db.session import (
     create_db_engine,
@@ -25,25 +28,39 @@ from incident_platform.db.session import (
 async def lifespan(
     app: FastAPI,
 ) -> AsyncIterator[None]:
-
     settings = get_settings()
+    redis_settings = get_redis_settings()
 
     engine = create_db_engine(settings)
 
     try:
-        app.state.db_engine = engine
+        redis_client = create_redis_client(redis_settings)
 
-        app.state.session_factory = create_session_factory(engine)
+        try:
+            app.state.db_engine = engine
 
-        app.state.jwt_manager = JWTManager(get_jwt_settings())
+            app.state.session_factory = create_session_factory(engine)
 
-        password_manager = PasswordManager()
+            app.state.jwt_manager = JWTManager(get_jwt_settings())
 
-        app.state.password_manager = password_manager
+            password_manager = PasswordManager()
 
-        app.state.dummy_password_hash = await password_manager.hash_password(token_urlsafe(32))
+            app.state.password_manager = password_manager
 
-        yield
+            app.state.dummy_password_hash = await password_manager.hash_password(token_urlsafe(32))
+
+            # Step 10: Redis and rate limiting.
+            app.state.redis_client = redis_client
+
+            app.state.rate_limiter = RateLimiter(
+                redis_client=redis_client,
+                settings=redis_settings,
+            )
+
+            yield
+
+        finally:
+            await redis_client.aclose()
 
     finally:
         await engine.dispose()

@@ -1,5 +1,5 @@
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from uuid import uuid4
 
 import pytest
@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-from incident_platform.config import get_settings
+from incident_platform.config import get_redis_settings, get_settings
 from incident_platform.db.session import get_db_session
 from incident_platform.main import create_app
 from incident_platform.models import PasswordResetToken, User
@@ -100,3 +100,21 @@ async def registration_context() -> AsyncIterator[
 
     finally:
         await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def isolate_rate_limit_namespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[None]:
+    monkeypatch.setenv(
+        "INCIDENT_RATE_LIMIT_NAMESPACE",
+        f"incident-platform:test:{uuid4().hex}",
+    )
+
+    get_redis_settings.cache_clear()
+
+    try:
+        yield
+
+    finally:
+        get_redis_settings.cache_clear()
