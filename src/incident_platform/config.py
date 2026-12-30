@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import EmailStr, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -75,6 +75,30 @@ class JWTSettings(BaseSettings):
         env_prefix="INCIDENT_",
         extra="ignore",
     )
+
+
+class EmailSettings(BaseSettings):
+    smtp_host: str = "127.0.0.1"
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_from: EmailStr = "no-reply@example.com"
+    smtp_timeout_seconds: float = Field(default=10, gt=0)
+
+    password_reset_token_minutes: int = Field(
+        default=15,
+        ge=5,
+        le=60,
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="INCIDENT_",
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_email_settings() -> EmailSettings:
+    return EmailSettings()
 
 
 @lru_cache

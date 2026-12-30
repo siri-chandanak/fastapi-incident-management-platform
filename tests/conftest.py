@@ -1,66 +1,102 @@
+import os
+from collections.abc import AsyncIterator
 from uuid import uuid4
 
-import pytest_asyncio
+import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 
 from incident_platform.config import get_settings
-from incident_platform.db.session import (
-    create_session_factory,
-    get_db_session,
-)
+from incident_platform.db.session import get_db_session
 from incident_platform.main import create_app
-from incident_platform.models import User
+from incident_platform.models import PasswordResetToken, User
+
+TEST_DATABASE_NAME = "incident_test_db"
 
 
-@pytest_asyncio.fixture
-async def registration_context():
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def registration_context() -> AsyncIterator[
+    tuple[
+        AsyncClient,
+        async_sessionmaker[AsyncSession],
+        str,
+    ]
+]:
+    if os.getenv("INCIDENT_RUN_DB_TESTS") != "1":
+        pytest.skip("Database integration tests are disabled")
 
     settings = get_settings()
 
-    test_url = settings.database_url.set(database="incident_test_db")
+    database_url = settings.database_url.set(database=TEST_DATABASE_NAME)
 
     engine = create_async_engine(
-        test_url,
+        database_url,
         poolclass=NullPool,
     )
 
-    session_factory = create_session_factory(engine)
+    session_factory = async_sessionmaker(
+        bind=engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autoflush=False,
+    )
 
     email = f"api-test-{uuid4().hex}@example.com"
 
-    app = create_app()
-
-    async def override_db_session():
-
-        async with session_factory() as session:
-            yield session
-
-    app.dependency_overrides[get_db_session] = override_db_session
-
     try:
+        # Safety check: never run cleanup against
+        # the development or production database.
         async with engine.connect() as connection:
-            database_name = await connection.scalar(text("SELECT current_database()"))
+            result = await connection.execute(text("SELECT current_database()"))
 
-            assert database_name == "incident_test_db"
+            current_database = result.scalar_one()
+
+            if current_database != TEST_DATABASE_NAME:
+                pytest.fail("Integration tests must use the test database")
+
+        app = create_app()
+
+        async def override_db_session() -> AsyncIterator[AsyncSession]:
+            async with session_factory() as session:
+                yield session
+
+        app.dependency_overrides[get_db_session] = override_db_session
 
         try:
-            async with app.router.lifespan_context(app):
-                transport = ASGITransport(app=app)
-
-                async with AsyncClient(
-                    transport=transport,
+            async with (
+                app.router.lifespan_context(app),
+                AsyncClient(
+                    transport=ASGITransport(app=app),
                     base_url="http://test",
-                ) as client:
-                    yield client, session_factory, email
+                ) as client,
+            ):
+                yield client, session_factory, email
 
         finally:
-            async with session_factory.begin() as session:
+            app.dependency_overrides.clear()
+
+            async with session_factory() as session, session.begin():
+                # Step 9.14:
+                # Delete dependent password reset tokens first.
+                await session.execute(
+                    delete(PasswordResetToken).where(
+                        PasswordResetToken.user_id.in_(select(User.id).where(User.email == email))
+                    )
+                )
+
+                # Delete only the temporary test user.
                 await session.execute(delete(User).where(User.email == email))
 
     finally:
-        app.dependency_overrides.clear()
-
         await engine.dispose()
