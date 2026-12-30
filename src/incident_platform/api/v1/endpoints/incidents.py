@@ -8,6 +8,11 @@ from incident_platform.api.dependencies import (
     CurrentUser,
     IncidentServiceDependency,
 )
+from incident_platform.schemas.comment import (
+    CommentCreate,
+    CommentResponse,
+    CommentUpdate,
+)
 from incident_platform.schemas.error import ErrorResponse
 from incident_platform.schemas.incident import (
     IncidentAssignmentUpdate,
@@ -212,4 +217,85 @@ async def list_incident_history(
         incident_id=incident_id,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.post(
+    "/{incident_id}/comments",
+    response_model=CommentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_comment(
+    incident_id: UUID,
+    payload: CommentCreate,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+) -> CommentResponse:
+
+    return await service.create_comment(
+        actor_id=user.id,
+        incident_id=incident_id,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/{incident_id}/comments",
+    response_model=list[CommentResponse],
+)
+async def list_comments(
+    incident_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[CommentResponse]:
+
+    return await service.list_comments(
+        actor_id=user.id,
+        incident_id=incident_id,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.patch(
+    "/{incident_id}/comments/{comment_id}",
+    response_model=CommentResponse,
+)
+async def update_comment(
+    incident_id: UUID,
+    comment_id: UUID,
+    payload: CommentUpdate,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+) -> CommentResponse:
+
+    return await service.update_comment(
+        actor_id=user.id,
+        incident_id=incident_id,
+        comment_id=comment_id,
+        payload=payload,
+    )
+
+
+@router.delete(
+    "/{incident_id}/comments/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_comment(
+    incident_id: UUID,
+    comment_id: UUID,
+    user: CurrentUser,
+    service: IncidentServiceDependency,
+) -> Response:
+
+    await service.delete_comment(
+        actor_id=user.id,
+        incident_id=incident_id,
+        comment_id=comment_id,
+    )
+
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT,
     )

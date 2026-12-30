@@ -666,6 +666,24 @@ GET /api/v1/incidents/{incident_id}/history
 - SQL-level resource authorization
 - PostgreSQL query-plan analysis
 
+## Incident Comments
+
+- POST /api/v1/incidents/{incident_id}/comments
+- GET /api/v1/incidents/{incident_id}/comments
+- PATCH /api/v1/incidents/{incident_id}/comments/{comment_id}
+- DELETE /api/v1/incidents/{incident_id}/comments/{comment_id}
+
+Features:
+
+- Persistent incident discussions
+- Authenticated comment authorship
+- Incident-level visibility enforcement
+- Comment-level ownership authorization
+- Administrator moderation
+- Content validation
+- Paginated comment retrieval
+- Transactional operations
+
 ## Project Status
 
 Under active development.
@@ -690,13 +708,13 @@ Under active development.
 - [x] Initial incident status audit history
 - [x] Incident soft deletion
 - [x] Database-level incident ownership filtering
+- [x] Engineer assignment
+- [x] Incident status transitions and audit history
+- [x] Advanced filtering and pagination
+- [x] Comment management
 
 ### Upcoming Modules
 
-- [ ] Engineer assignment
-- [ ] Incident status transitions and audit history
-- [ ] Advanced filtering and pagination
-- [ ] Comment management
 - [ ] Screenshot upload and validation
 - [ ] AWS S3 integration
 - [ ] Incident notifications
