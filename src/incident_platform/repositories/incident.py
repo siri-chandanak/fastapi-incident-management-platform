@@ -1,13 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from incident_platform.core.enums import (
-    IncidentSeverity,
-    IncidentStatus,
-)
 from incident_platform.models import Incident
+from incident_platform.schemas.incident import IncidentFilters
 
 
 class IncidentRepository:
@@ -57,33 +54,79 @@ class IncidentRepository:
     async def list_incidents(
         self,
         *,
-        reporter_id: UUID | None = None,
-        severity: IncidentSeverity | None = None,
-        incident_status: IncidentStatus | None = None,
-        limit: int = 20,
-        offset: int = 0,
-    ) -> list[Incident]:
+        filters: IncidentFilters,
+        reporter_scope: UUID | None = None,
+    ) -> tuple[list[Incident], bool]:
 
         statement = select(Incident).where(Incident.deleted_at.is_(None))
 
-        if reporter_id is not None:
-            statement = statement.where(Incident.reporter_id == reporter_id)
+        # Mandatory authorization scope.
+        if reporter_scope is not None:
+            statement = statement.where(Incident.reporter_id == reporter_scope)
 
-        if severity is not None:
-            statement = statement.where(Incident.severity == severity)
+        # Optional user-supplied filters.
+        if filters.reporter_id is not None:
+            statement = statement.where(Incident.reporter_id == filters.reporter_id)
 
-        if incident_status is not None:
-            statement = statement.where(Incident.status == incident_status)
+        if filters.severity is not None:
+            statement = statement.where(Incident.severity == filters.severity)
+
+        if filters.status is not None:
+            statement = statement.where(Incident.status == filters.status)
+
+        if filters.assignee_id is not None:
+            statement = statement.where(Incident.assignee_id == filters.assignee_id)
+
+        if filters.unassigned is True:
+            statement = statement.where(Incident.assignee_id.is_(None))
+
+        elif filters.unassigned is False:
+            statement = statement.where(Incident.assignee_id.is_not(None))
+
+        if filters.created_from is not None:
+            statement = statement.where(Incident.created_at >= filters.created_from)
+
+        if filters.created_to is not None:
+            statement = statement.where(Incident.created_at < filters.created_to)
+
+        if filters.q is not None:
+            statement = statement.where(
+                or_(
+                    Incident.title.icontains(
+                        filters.q,
+                        autoescape=True,
+                    ),
+                    Incident.description.icontains(
+                        filters.q,
+                        autoescape=True,
+                    ),
+                )
+            )
+
+        if filters.before_created_at is not None and filters.before_id is not None:
+            statement = statement.where(
+                or_(
+                    Incident.created_at < filters.before_created_at,
+                    and_(
+                        Incident.created_at == filters.before_created_at,
+                        Incident.id < filters.before_id,
+                    ),
+                )
+            )
 
         statement = (
             statement.order_by(
                 Incident.created_at.desc(),
                 Incident.id.desc(),
             )
-            .limit(limit)
-            .offset(offset)
+            .offset(filters.offset)
+            .limit(filters.limit + 1)
         )
 
         result = await self._session.scalars(statement)
 
-        return list(result.all())
+        incidents = list(result.all())
+
+        has_more = len(incidents) > filters.limit
+
+        return incidents[: filters.limit], has_more
