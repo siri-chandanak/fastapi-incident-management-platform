@@ -19,7 +19,6 @@ class AuthService:
         jwt_manager: JWTManager,
         dummy_password_hash: str,
     ) -> None:
-
         self._session = session
         self._repository = repository
         self._password_manager = password_manager
@@ -30,31 +29,35 @@ class AuthService:
         self,
         payload: LoginRequest,
     ) -> TokenResponse:
+        email = payload.email
+        password = payload.password.get_secret_value()
 
         async with self._session.begin():
-            user = await self._repository.get_by_email(payload.email)
+            user = await self._repository.get_by_email(email)
 
-            if user is None:
-                user_id = None
-                is_active = False
-                password_hash = self._dummy_password_hash
+            user_id = user.id if user is not None else None
 
-            else:
-                user_id = user.id
-                is_active = user.is_active
-                password_hash = user.password_hash
+            is_active = user.is_active if user is not None else False
+
+            password_hash = user.password_hash if user is not None else self._dummy_password_hash
+
+            auth_version = user.auth_version if user is not None else 0
 
         password_valid = await self._password_manager.verify_password(
-            payload.password.get_secret_value(),
+            password,
             password_hash,
         )
 
-        if not password_valid or not is_active or user_id is None:
+        if user_id is None or not password_valid or not is_active:
             raise UnauthorizedError("Invalid email or password")
 
-        access_token = self._jwt_manager.create_access_token(user_id)
+        access_token = self._jwt_manager.create_access_token(
+            user_id=user_id,
+            auth_version=auth_version,
+        )
 
         return TokenResponse(
             access_token=access_token,
+            token_type="bearer",
             expires_in=self._jwt_manager.expires_in,
         )
