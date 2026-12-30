@@ -174,6 +174,53 @@ Features:
 INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_registration.py -v
 ```
 
+## JWT Authentication
+
+The application supports JWT-based authentication
+using PyJWT and HS256 signatures.
+
+### Login
+
+POST /api/v1/auth/login
+
+```json
+{
+  "email": "alice@example.com",
+  "password": "example-only-long-password"
+}
+```
+
+### Current user
+
+GET /api/v1/users/me
+
+Required header:
+
+Authorization: Bearer YOUR_ACCESS_TOKEN
+
+### Authentication Features
+
+- Argon2id password verification
+- JWT signature verification
+- Expiration validation
+- Issuer and audience validation
+- Access token type validation
+- Current account status validation
+- Generic authentication failure responses
+- Dummy password verification for unknown accounts
+- No credentials returned in user responses
+
+The default access token lifetime is 15 minutes.
+
+Generate a signing secret before running the application:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Configure INCIDENT_JWT_SECRET in the local environment.
+Never commit signing secrets to GitHub.
+
 ## Project Status
 
 Under active development.

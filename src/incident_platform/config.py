@@ -6,21 +6,26 @@ from sqlalchemy.engine import URL
 
 
 class Settings(BaseSettings):
-    # Application settings
+    # Application configuration
     app_name: str = "Incident Management Platform"
     app_version: str = "0.1.0"
     environment: str = "development"
     debug: bool = False
 
-    # Database settings
+    # PostgreSQL configuration
     db_host: str = "127.0.0.1"
-    db_port: int = Field(default=5433, ge=1, le=65535)
+
+    db_port: int = Field(
+        default=5433,
+        ge=1,
+        le=65535,
+    )
 
     db_name: str = "incident_db"
     db_user: str = "incident_user"
     db_password: SecretStr
 
-    # Connection pooling
+    # Connection pool configuration
     db_pool_size: int = Field(default=5, ge=1)
     db_max_overflow: int = Field(default=10, ge=0)
     db_pool_timeout: int = Field(default=10, ge=1)
@@ -33,6 +38,7 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL:
+
         return URL.create(
             drivername="postgresql+asyncpg",
             username=self.db_user,
@@ -43,6 +49,41 @@ class Settings(BaseSettings):
         )
 
 
+class JWTSettings(BaseSettings):
+    jwt_secret: SecretStr = Field(
+        min_length=32,
+    )
+
+    jwt_issuer: str = Field(
+        default="incident-platform",
+        min_length=1,
+    )
+
+    jwt_audience: str = Field(
+        default="incident-platform-api",
+        min_length=1,
+    )
+
+    jwt_access_token_minutes: int = Field(
+        default=15,
+        ge=1,
+        le=60,
+    )
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_prefix="INCIDENT_",
+        extra="ignore",
+    )
+
+
 @lru_cache
 def get_settings() -> Settings:
+
     return Settings()
+
+
+@lru_cache
+def get_jwt_settings() -> JWTSettings:
+
+    return JWTSettings()
