@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>{{ title }} | IncidentHub</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='app.css') }}">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-content">
+            <a class="brand" href="/dashboard">
+                IncidentHub
+            </a>
+
+            {% if authenticated_shell %}
+            <nav class="navigation">
+                <a href="/dashboard">Incidents</a>
+                <span id="current-user"></span>
+                <button id="logout"
+                        class="secondary"
+                        type="button">
+                    Sign out
+                </button>
+            </nav>
+            {% endif %}
+        </div>
+    </header>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

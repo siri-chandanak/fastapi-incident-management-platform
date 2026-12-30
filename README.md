@@ -815,6 +815,47 @@ require additional retry and outbox infrastructure.
 INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_notifications.py -v
 ```
 
+## Web Frontend
+
+The application provides a responsive web interface
+using Jinja2, HTML, CSS and JavaScript.
+
+### Frontend Pages
+
+- /login
+- /register
+- /forgot-password
+- /reset-password
+- /dashboard
+
+### Frontend Features
+
+- Jinja2 template inheritance
+- Static CSS and JavaScript assets
+- Same-origin REST API integration
+- JWT authentication
+- Session-scoped token storage
+- Centralized API error handling
+- Authenticated incident listing
+- Paginated dashboard
+- Password recovery interface
+- Content Security Policy
+- Safe DOM rendering
+
+### Start the Frontend
+
+```bash
+python -m uvicorn incident_platform.main:app --reload --no-proxy-headers
+```
+
+Open http://127.0.0.1:8000/login.
+
+### Run Frontend Route Tests
+
+```bash
+python -m pytest tests/test_web.py -v
+```
+
 ## Project Status
 
 Under active development.
@@ -846,10 +887,10 @@ Under active development.
 - [x] Screenshot upload and validation
 - [x] AWS S3 integration
 - [x] Incident notifications
+- [x] Jinja2 frontend
 
 ### Upcoming Modules
 
-- [ ] Jinja2 frontend
 - [ ] Structured logging and observability
 - [ ] Comprehensive integration testing
 - [ ] Production containerization

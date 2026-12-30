@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Incident dashboard</h1>
+</div>
+
+<p id="message"
+   role="status"
+   aria-live="polite"></p>
+
+<div class="metrics">
+    <div class="metric">
+        <span class="muted">Incidents on page</span>
+        <strong id="total-count">0</strong>
+    </div>
+
+    <div class="metric">
+        <span class="muted">Critical on page</span>
+        <strong id="critical-count">0</strong>
+    </div>
+
+    <div class="metric">
+        <span class="muted">In progress on page</span>
+        <strong id="progress-count">0</strong>
+    </div>
+
+    <div class="metric">
+        <span class="muted">Resolved on page</span>
+        <strong id="resolved-count">0</strong>
+    </div>
+</div>
+
+<section class="panel">
+    <h2>Incident list</h2>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Incident</th>
+                    <th>Severity</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                </tr>
+            </thead>
+            <tbody id="incident-rows"></tbody>
+        </table>
+    </div>
+
+    <p id="empty-state" class="muted" hidden>
+        No incidents found.
+    </p>
+
+    <div class="pagination">
+        <button class="secondary" id="previous-page"
+                disabled>
+            Previous
+        </button>
+
+        <span id="page-label">Page 1</span>
+
+        <button class="secondary" id="next-page"
+                disabled>
+            Next
+        </button>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="module"
+        src="{{ url_for('static', path='dashboard.js') }}">
+</script>
+{% endblock %}
