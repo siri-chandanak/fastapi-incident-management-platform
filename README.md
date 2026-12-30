@@ -517,6 +517,162 @@ Production deployments should consider:
 - Global request volume protection
 - Memory capacity management
 
+## Database-Backed Incident Management
+
+The application provides persistent incident management using
+PostgreSQL, asynchronous SQLAlchemy, and repository and service
+layers.
+
+### Incident API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /api/v1/incidents | Create incident |
+| GET | /api/v1/incidents | List incidents |
+| GET | /api/v1/incidents/{id} | Retrieve incident |
+| PUT | /api/v1/incidents/{id} | Replace editable incident fields |
+| PATCH | /api/v1/incidents/{id} | Partially update incident |
+| DELETE | /api/v1/incidents/{id} | Soft-delete incident |
+
+All incident endpoints require JWT authentication.
+
+### Create an Incident
+
+POST /api/v1/incidents
+
+```json
+{
+  "title": "Production API outage",
+  "description": "Production API is returning HTTP 503 errors.",
+  "severity": "P1"
+}
+```
+
+The application automatically assigns the authenticated user
+as the incident reporter and initializes the status to OPEN.
+
+### Incident Filtering and Pagination
+
+```http
+GET /api/v1/incidents?severity=P1&status=OPEN&limit=20&offset=0
+```
+
+Incident results are sorted by creation timestamp and UUID
+in descending order.
+
+### Incident Management Features
+
+- PostgreSQL-backed incident persistence
+- Asynchronous SQLAlchemy queries
+- Repository and service architecture
+- JWT authentication
+- Role-based access control
+- Server-controlled incident ownership
+- SQL-level ownership filtering
+- Service-level transaction management
+- PostgreSQL row-level locking
+- Initial incident status audit history
+- Soft deletion
+- Severity and status filtering
+- Stable sorting
+- Limit-offset pagination
+- Request and response validation
+- Centralized error handling
+
+### Incident Permissions
+
+Administrators can view, modify and delete incidents.
+
+Engineers can view all active incidents and modify incidents
+assigned to them.
+
+Reporters can view their own incidents and modify their own
+open incidents.
+
+Incident deletion is restricted to administrators.
+
+### Soft Deletion
+
+Deleted incidents remain in PostgreSQL with a populated
+deleted_at timestamp.
+
+Normal incident queries exclude soft-deleted records.
+Historical status records and incident relationships are retained.
+
+### Transaction Management
+
+Incident creation and its initial OPEN status history are
+persisted in a single atomic database transaction.
+
+If either write fails, the complete operation is rolled back.
+
+### Run Incident Integration Tests
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 python -m pytest tests/test_incidents.py -v
+```
+
+Integration tests cover:
+
+- Authenticated incident creation
+- PostgreSQL persistence
+- Initial status history
+- Incident retrieval
+- Full and partial updates
+- Input validation
+- Filtering and pagination
+- Soft deletion
+- Unauthorized requests
+
+Integration tests use the dedicated incident_test_db database
+and targeted cleanup of test records.
+
 ## Project Status
 
 Under active development.
+
+### Completed Modules
+
+- [x] FastAPI application foundation
+- [x] REST API routing and validation
+- [x] Centralized error handling
+- [x] Async PostgreSQL infrastructure
+- [x] SQLAlchemy models and relationships
+- [x] Alembic database migrations
+- [x] Secure user registration
+- [x] JWT authentication
+- [x] Role-based access control
+- [x] Resource ownership authorization
+- [x] Password recovery and email delivery
+- [x] JWT session invalidation
+- [x] Redis distributed authentication rate limiting
+- [x] PostgreSQL-backed incident CRUD
+- [x] Transactional incident creation
+- [x] Initial incident status audit history
+- [x] Incident soft deletion
+- [x] Database-level incident ownership filtering
+
+### Upcoming Modules
+
+- [ ] Engineer assignment
+- [ ] Incident status transitions and audit history
+- [ ] Advanced filtering and pagination
+- [ ] Comment management
+- [ ] Screenshot upload and validation
+- [ ] AWS S3 integration
+- [ ] Incident notifications
+- [ ] Jinja2 frontend
+- [ ] Structured logging and observability
+- [ ] Comprehensive integration testing
+- [ ] Production containerization
+- [ ] GitHub Actions CI/CD
+- [ ] VPS and serverless-container deployment
+
+
+### Current Limitations
+
+Incident CRUD currently uses temporary in-memory storage.
+
+Production email security, verified email ownership,
+durable background processing, and production deployment
+hardening remain pending.

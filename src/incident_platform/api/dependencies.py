@@ -24,9 +24,15 @@ from incident_platform.core.rate_limit import (
 )
 from incident_platform.db.session import get_db_session
 from incident_platform.models import User
+from incident_platform.repositories.incident import (
+    IncidentRepository,
+)
 from incident_platform.repositories.user import UserRepository
 from incident_platform.services.auth import AuthService
 from incident_platform.services.email import EmailService
+from incident_platform.services.incident import (
+    IncidentService,
+)
 from incident_platform.services.password_reset import (
     PasswordResetService,
 )
@@ -231,6 +237,24 @@ def require_ip_rate_limit(
         )
 
     return check
+
+
+async def get_incident_service(
+    session: DatabaseSession,
+) -> IncidentService:
+
+    repository = IncidentRepository(session)
+
+    return IncidentService(
+        session=session,
+        repository=repository,
+    )
+
+
+IncidentServiceDependency = Annotated[
+    IncidentService,
+    Depends(get_incident_service),
+]
 
 
 limit_register_ip = require_ip_rate_limit(REGISTER_IP)
