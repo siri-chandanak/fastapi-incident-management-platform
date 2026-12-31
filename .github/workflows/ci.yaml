@@ -1,0 +1,198 @@
+name: Incident Platform CI
+
+on:
+
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  quality-and-tests:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    services:
+
+      postgres:
+
+        image: postgres:16
+
+        env:
+          POSTGRES_DB: incident_test_db
+          POSTGRES_USER: incident_user
+          POSTGRES_PASSWORD: incident-ci-password
+
+        ports:
+          - 5433:5432
+
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+
+        image: redis:7-alpine
+
+        ports:
+          - 6379:6379
+
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+
+      INCIDENT_DB_HOST: 127.0.0.1
+      INCIDENT_DB_PORT: "5433"
+      INCIDENT_DB_NAME: incident_test_db
+      INCIDENT_DB_USER: incident_user
+      INCIDENT_DB_PASSWORD: incident-ci-password
+
+      INCIDENT_REDIS_URL: redis://127.0.0.1:6379/0
+
+      INCIDENT_ATTACHMENT_BACKEND: local
+
+      INCIDENT_ATTACHMENT_DIRECTORY: .ci-attachments
+
+      INCIDENT_RUN_DB_TESTS: "1"
+      INCIDENT_RUN_REDIS_TESTS: "1"
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+
+        with:
+
+          python-version: "3.13"
+
+          cache: pip
+
+          cache-dependency-path: pyproject.toml
+
+      - name: Prepare test configuration
+        run: |
+          cp .env.example .env
+
+          python -c "import secrets; print('INCIDENT_JWT_SECRET=' + secrets.token_urlsafe(48))" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: Ruff linting
+        run: ruff check --output-format=github .
+
+      - name: Ruff formatting
+        run: ruff format --check .
+
+      - name: Apply database migrations
+        run: python -m alembic upgrade head
+
+      - name: Verify database schema
+        run: python -m alembic check
+
+      - name: Run automated tests
+        run: |
+          python -m pytest -v \
+            --cov=incident_platform \
+            --cov-report=term-missing \
+            --cov-report=xml
+
+      - name: Install Chromium
+        run: |
+          python -m playwright install --with-deps chromium
+
+      - name: Run browser integration tests
+
+        env:
+
+          INCIDENT_RUN_BROWSER_TESTS: "1"
+
+          INCIDENT_E2E_BASE_URL: http://127.0.0.1:8001
+
+          INCIDENT_ATTACHMENT_DIRECTORY: .e2e-attachments
+
+        run: |
+          python -m uvicorn incident_platform.main:app \
+            --host 127.0.0.1 \
+            --port 8001 \
+            --no-access-log \
+            > e2e-server.log 2>&1 &
+
+          SERVER_PID=$!
+
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          READY=0
+
+          for i in $(seq 1 30); do
+            if curl --fail --silent \
+              http://127.0.0.1:8001/health/ready; then
+              READY=1
+              break
+            fi
+
+            sleep 2
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Application failed to become ready"
+            exit 1
+          fi
+
+          python -m pytest tests/e2e -v
+
+      - name: Audit Python dependencies
+        run: python -m pip_audit
+
+      - name: Validate production Compose configuration
+        run: |
+          cp .env.production.example .env.production
+
+          docker compose \
+            --env-file .env.production \
+            -f compose.prod.yaml \
+            config --quiet
+
+      - name: Build production Docker image
+        run: |
+          docker build -t incident-platform:ci .
+
+      - name: Upload code coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+
+        with:
+
+          name: code-coverage
+
+          path: coverage.xml
+
+          if-no-files-found: ignore
+
+          retention-days: 7
