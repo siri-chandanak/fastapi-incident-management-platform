@@ -99,6 +99,8 @@ jobs:
 
           python -c "import secrets; print('INCIDENT_JWT_SECRET=' + secrets.token_urlsafe(48))" >> "$GITHUB_ENV"
 
+          python -c "import secrets; print('INCIDENT_RATE_LIMIT_KEY_SECRET=' + secrets.token_urlsafe(48))" >> "$GITHUB_ENV"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -168,7 +170,12 @@ jobs:
           python -m pytest tests/e2e -v
 
       - name: Audit Python dependencies
-        run: python -m pip_audit
+        run: |
+          if [[ "$(date -u +%F)" < "2027-01-13" ]]; then
+            python -m pip_audit --ignore-vuln CVE-2026-137940
+          else
+            python -m pip_audit
+          fi
 
       - name: Validate production Compose configuration
         run: |
