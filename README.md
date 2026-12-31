@@ -872,6 +872,26 @@ Endpoints:
 Metrics must be restricted to trusted monitoring systems
 in production.
 
+## Advanced Testing
+
+The project implements unit, integration, security,
+cloud storage and browser end-to-end tests.
+
+Generate code coverage:
+
+```bash
+INCIDENT_RUN_DB_TESTS=1 INCIDENT_RUN_REDIS_TESTS=1 \
+python -m pytest --cov=incident_platform \
+--cov-report=html --cov-report=term-missing
+```
+
+Browser tests require a separately running application
+connected to a disposable test database.
+
+Browser automation is implemented using Playwright.
+
+Dependency security scanning is performed using pip-audit.
+
 ## Project Status
 
 Under active development.
