@@ -892,6 +892,29 @@ Browser automation is implemented using Playwright.
 
 Dependency security scanning is performed using pip-audit.
 
+## Production Containers
+
+The production Compose configuration runs:
+
+- FastAPI application
+- PostgreSQL
+- Redis
+- One-time Alembic migration service
+
+Optional monitoring uses Prometheus.
+
+```bash
+docker compose -p incident-prod \
+--env-file .env.production \
+-f compose.prod.yaml up -d --build
+```
+
+The application container runs as a non-root user.
+
+Database and Redis ports are not exposed publicly.
+
+Nginx configuration is provided under `deploy/nginx`.
+
 ## Project Status
 
 Under active development.
@@ -925,11 +948,11 @@ Under active development.
 - [x] Incident notifications
 - [x] Jinja2 frontend
 - [x] Structured logging and observability
+- [x] Comprehensive integration testing
+- [x] Production containerization
 
 ### Upcoming Modules
 
-- [ ] Comprehensive integration testing
-- [ ] Production containerization
 - [ ] GitHub Actions CI/CD
 - [ ] VPS and serverless-container deployment
 

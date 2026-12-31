@@ -1,0 +1,119 @@
+x-application: &application
+
+  build:
+    context: .
+
+  image: incident-platform:local
+
+  env_file:
+    - .env.production
+
+  environment:
+
+    INCIDENT_DB_HOST: postgres
+    INCIDENT_DB_PORT: "5432"
+
+    INCIDENT_REDIS_URL: redis://:${INCIDENT_REDIS_PASSWORD:?required}@redis:6379/0
+
+services:
+
+  postgres:
+
+    image: postgres:16
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${INCIDENT_DB_NAME:?required}
+      POSTGRES_USER: ${INCIDENT_DB_USER:?required}
+      POSTGRES_PASSWORD: ${INCIDENT_DB_PASSWORD:?required}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+
+  redis:
+
+    image: redis:7-alpine
+
+    restart: unless-stopped
+
+    environment:
+      REDIS_PASSWORD: ${INCIDENT_REDIS_PASSWORD:?required}
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${INCIDENT_REDIS_PASSWORD:?required}
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+
+  migrate:
+
+    <<: *application
+
+    restart: "no"
+
+    command:
+      - python
+      - -m
+      - alembic
+      - upgrade
+      - head
+
+    healthcheck:
+      disable: true
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+
+  api:
+
+    <<: *application
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - attachment_data:/app/data/attachments
+
+    depends_on:
+
+      postgres:
+        condition: service_healthy
+
+      redis:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+
+volumes:
+  postgres_data:
+  redis_data:
+  attachment_data:
