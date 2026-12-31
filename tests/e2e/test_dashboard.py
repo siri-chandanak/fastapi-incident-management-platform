@@ -1,15 +1,12 @@
 import os
 import re
-
 from io import BytesIO
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import pytest
-
 from PIL import Image
 from playwright.sync_api import Page, expect
-
 
 pytestmark = pytest.mark.skipif(
     os.getenv("INCIDENT_RUN_BROWSER_TESTS") != "1",
