@@ -915,6 +915,24 @@ Database and Redis ports are not exposed publicly.
 
 Nginx configuration is provided under `deploy/nginx`.
 
+## Continuous Integration
+
+GitHub Actions automatically executes:
+
+- Ruff linting
+- Ruff formatting validation
+- Alembic migrations
+- PostgreSQL integration tests
+- Redis integration tests
+- Authentication and authorization tests
+- S3 mocked tests
+- Playwright end-to-end tests
+- Code coverage reporting
+- Python dependency security scanning
+- Docker image build validation
+
+Dependabot monitors dependency updates.
+
 ## Project Status
 
 Under active development.
@@ -950,10 +968,10 @@ Under active development.
 - [x] Structured logging and observability
 - [x] Comprehensive integration testing
 - [x] Production containerization
+- [x] GitHub Actions CI/CD
 
 ### Upcoming Modules
 
-- [ ] GitHub Actions CI/CD
 - [ ] VPS and serverless-container deployment
 
 
