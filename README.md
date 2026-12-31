@@ -933,6 +933,41 @@ GitHub Actions automatically executes:
 
 Dependabot monitors dependency updates.
 
+## AWS S3 Attachment Storage
+
+The application supports Amazon S3 for private
+incident screenshot storage.
+
+### Configuration
+
+- INCIDENT_ATTACHMENT_BACKEND=s3
+- INCIDENT_S3_BUCKET=your-bucket-name
+- INCIDENT_S3_REGION=us-east-1
+
+AWS credentials are resolved through the Boto3
+credential provider chain.
+
+Custom S3-compatible endpoints are optional
+and should be omitted when using Amazon S3.
+
+### Security
+
+- Private S3 buckets
+- Server-side encryption
+- Restricted image formats
+- File size and pixel limits
+- Role-based attachment access
+- Least-privilege IAM permissions
+
+An example IAM policy is available at:
+
+deploy/aws/s3-policy.example.json
+
+### Integration Validation
+
+AWS S3 connectivity was tested using a temporary
+KodeKloud AWS Playground.
+
 ## Project Status
 
 Under active development.
@@ -969,16 +1004,4 @@ Under active development.
 - [x] Comprehensive integration testing
 - [x] Production containerization
 - [x] GitHub Actions CI/CD
-
-### Upcoming Modules
-
-- [ ] VPS and serverless-container deployment
-
-
-### Current Limitations
-
-Incident CRUD currently uses temporary in-memory storage.
-
-Production email security, verified email ownership,
-durable background processing, and production deployment
-hardening remain pending.
+- [x] VPS and serverless-container deployment
