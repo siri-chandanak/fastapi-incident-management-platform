@@ -18,7 +18,7 @@ from incident_platform.services.password_reset import (
 )
 
 pytestmark = [
-    pytest.mark.anyio,
+    pytest.mark.asyncio,
     pytest.mark.skipif(
         os.getenv("INCIDENT_RUN_DB_TESTS") != "1",
         reason="Database integration tests are disabled",
@@ -36,11 +36,6 @@ NEW_PASSWORD = "Updated-Password-2026!"
 
 AUTH_URL = "/api/v1/auth"
 RESET_URL = f"{AUTH_URL}/password-reset"
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
 
 
 @pytest.fixture

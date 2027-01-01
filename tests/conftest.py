@@ -41,12 +41,7 @@ REGISTER_URL = "/api/v1/auth/register"
 LOGIN_URL = "/api/v1/auth/login"
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
-@pytest.fixture
+@pytest_asyncio.fixture
 async def registration_context(
     cleanup_test_accounts,
 ) -> AsyncIterator[
