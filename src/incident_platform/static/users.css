@@ -1,0 +1,70 @@
+/* Scoped user administration styles; the existing application CSS is unchanged. */
+.user-admin {
+    max-width: 1320px;
+    margin: 0 auto;
+    color: #142238;
+    --ua-border: #dce3ec;
+    --ua-muted: #59697e;
+    --ua-primary: #2159ca;
+}
+.user-admin [hidden] { display: none !important; }
+.user-admin .ua-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.6rem; }
+.user-admin h1 { margin: .6rem 0 .3rem; font-size: clamp(1.65rem, 3vw, 2.15rem); line-height: 1.2; letter-spacing: -.035em; }
+.user-admin .ua-back { color: #245ab6; font-size: .9rem; text-decoration: none; }
+.user-admin .ua-back:hover { text-decoration: underline; }
+.user-admin .ua-muted { color: var(--ua-muted); margin: 0; }
+.user-admin .ua-admin-badge { background: #e4edff; color: #24499b; border-radius: 999px; padding: .45rem .8rem; font-size: .78rem; font-weight: 650; margin-top: 1.7rem; }
+.user-admin .ua-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+.user-admin .ua-stat { display: flex; flex-direction: column; gap: .65rem; padding: 1.25rem; min-width: 0; background: #fff; border: 1px solid var(--ua-border); border-radius: 12px; box-shadow: 0 2px 5px #15274708; }
+.user-admin .ua-stat span { color: var(--ua-muted); font-size: .85rem; font-weight: 600; }
+.user-admin .ua-stat strong { color: #142238; font-size: 1.85rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.user-admin .ua-panel { background: #fff; border: 1px solid var(--ua-border); border-radius: 12px; overflow: hidden; }
+.user-admin .ua-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .85rem; padding: 1rem 1.25rem; }
+.user-admin .ua-search { flex: 1 1 240px; }
+.user-admin .ua-filter { flex: 0 1 175px; }
+.user-admin label { display: block; color: var(--ua-muted); font-size: .8rem; margin: 0 0 .35rem; font-weight: 600; }
+.user-admin input, .user-admin select { box-sizing: border-box; width: 100%; height: 38px; padding: .4rem .6rem; border: 1px solid #cbd5e1; background: #fff; color: #142238; border-radius: 7px; margin: 0; font: inherit; font-size: .85rem; }
+.user-admin .ua-table-scroll { overflow-x: auto; }
+.user-admin .ua-table { width: 100%; min-width: 790px; border-collapse: collapse; margin: 0; table-layout: auto; }
+.user-admin .ua-table th { background: #f6f8fc; color: #536278; text-align: left; font-size: .76rem; text-transform: uppercase; letter-spacing: .025em; padding: .85rem 1rem; border-top: 1px solid var(--ua-border); border-bottom: 1px solid var(--ua-border); white-space: nowrap; }
+.user-admin .ua-table td { padding: .95rem 1rem; vertical-align: middle; border-bottom: 1px solid #edf0f5; font-size: .9rem; }
+.user-admin .ua-table tr:last-child td { border-bottom: 0; }
+.user-admin .ua-name { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.user-admin .ua-email { display: block; color: var(--ua-muted); margin-top: .23rem; font-size: .8rem; overflow-wrap: anywhere; }
+.user-admin .ua-self { display: inline-block; margin-top: .25rem; font-size: .72rem; color: var(--ua-muted); }
+.user-admin .ua-role { display: inline-block; border-radius: 999px; padding: .28rem .58rem; font-size: .75rem; font-weight: 650; background: #f0f3f7; color: #475569; white-space: nowrap; }
+.user-admin .ua-role-administrator { background: #eee9ff; color: #5839a2; }
+.user-admin .ua-role-engineer { background: #e0edff; color: #1d4ea5; }
+.user-admin .ua-active, .user-admin .ua-inactive { display: inline-flex; gap: .4rem; align-items: center; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.user-admin .ua-active { color: #087748; }
+.user-admin .ua-inactive { color: #9a3541; }
+.user-admin .ua-active::before, .user-admin .ua-inactive::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.user-admin .ua-role-controls { display: flex; gap: .4rem; align-items: center; }
+.user-admin .ua-role-controls select { width: 132px; }
+.user-admin .ua-button { display: inline-flex; justify-content: center; align-items: center; width: auto; height: 38px; padding: .4rem .72rem; color: #142238; background: #fff; border: 1px solid #cbd5e1; border-radius: 7px; cursor: pointer; font: inherit; font-size: .8rem; font-weight: 600; white-space: nowrap; margin: 0; }
+.user-admin .ua-primary { color: #fff; background: var(--ua-primary); border-color: var(--ua-primary); }
+.user-admin .ua-primary:hover:not(:disabled) { background: #1949ad; }
+.user-admin .ua-secondary:hover:not(:disabled) { background: #f0f5ff; }
+.user-admin .ua-danger { color: #aa263b; border-color: #e4bfc6; }
+.user-admin .ua-danger:hover:not(:disabled) { background: #fff1f3; }
+.user-admin .ua-button:disabled, .user-admin select:disabled, .user-admin input:disabled { opacity: .58; cursor: not-allowed; }
+.user-admin :focus-visible { outline: 3px solid #80aaff; outline-offset: 2px; }
+.user-admin .ua-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .7rem; border-top: 1px solid var(--ua-border); padding: .9rem 1.25rem; font-size: .85rem; }
+.user-admin .ua-pagination-buttons { display: flex; gap: .5rem; }
+.user-admin .ua-message, .user-admin .ua-loading { margin: 0 0 .95rem; padding: .85rem 1rem; border: 1px solid; border-radius: 8px; font-size: .9rem; }
+.user-admin .ua-error { color: #a12635; background: #fff0f1; border-color: #f1c1c7; }
+.user-admin .ua-success { color: #166342; background: #eaf9f1; border-color: #a8ddbf; }
+.user-admin .ua-loading { color: #24499b; background: #eef4ff; border-color: #cbdcfe; }
+.user-admin .ua-empty { padding: 1.75rem; text-align: center; color: var(--ua-muted); }
+.user-admin .ua-footnote { color: var(--ua-muted); font-size: .8rem; margin-top: 1rem; }
+.navigation a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: .35em; }
+@media (max-width: 800px) {
+    .user-admin .ua-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .user-admin .ua-stat { padding: 1rem; }
+}
+@media (max-width: 480px) {
+    .user-admin .ua-heading { flex-direction: column; gap: .5rem; }
+    .user-admin .ua-admin-badge { margin-top: 0; }
+    .user-admin .ua-toolbar { display: grid; grid-template-columns: 1fr; }
+    .user-admin .ua-stats { gap: .6rem; }
+}

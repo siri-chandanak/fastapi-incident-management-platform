@@ -1,18 +1,59 @@
 const API_BASE = "/api/v1";
 const TOKEN_KEY = "incident_access_token";
 
+
+// --------------------------------------------------
+// Authentication and shared browser session
+// localStorage is for the local demo. For production,
+// prefer HttpOnly cookies with appropriate CSRF protection.
+// --------------------------------------------------
+
 export function saveToken(token) {
-    sessionStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(TOKEN_KEY, token);
+
+    // Remove the previous tab-specific token.
+    sessionStorage.removeItem(TOKEN_KEY);
 }
+
 
 export function getToken() {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY);
 }
 
+
 export function logout() {
+    localStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
+
     window.location.replace("/login");
 }
+
+
+// --------------------------------------------------
+// Synchronize authentication across browser tabs
+// --------------------------------------------------
+
+window.addEventListener("storage", (event) => {
+    if (
+        event.storageArea !== localStorage
+        || (event.key !== TOKEN_KEY && event.key !== null)
+    ) {
+        return;
+    }
+
+    if (!getToken()) {
+        sessionStorage.removeItem(TOKEN_KEY);
+
+        window.location.replace("/login");
+    } else {
+        window.location.reload();
+    }
+});
+
+
+// --------------------------------------------------
+// API request client
+// --------------------------------------------------
 
 export async function api(path, options = {}) {
     const {
@@ -25,17 +66,18 @@ export async function api(path, options = {}) {
 
     const headers = new Headers();
 
-    if (auth) {
-        const token = getToken();
+    const requestToken = auth ? getToken() : null;
 
-        if (!token) {
+    if (auth) {
+        if (!requestToken) {
             logout();
+
             throw new Error("Authentication required");
         }
 
         headers.set(
             "Authorization",
-            `Bearer ${token}`
+            `Bearer ${requestToken}`
         );
     }
 
@@ -61,10 +103,31 @@ export async function api(path, options = {}) {
         }
     );
 
+
+    // --------------------------------------------------
+    // Expired or invalid authentication
+    // --------------------------------------------------
+
     if (response.status === 401 && auth) {
+        const currentToken = getToken();
+
+        // Prevent an outdated request from removing
+        // a newer authentication session.
+        if (currentToken && currentToken !== requestToken) {
+            window.location.reload();
+
+            throw new Error("Session changed");
+        }
+
         logout();
+
         throw new Error("Session expired");
     }
+
+
+    // --------------------------------------------------
+    // API error handling
+    // --------------------------------------------------
 
     if (!response.ok) {
         const payload = await response.json()
@@ -84,9 +147,16 @@ export async function api(path, options = {}) {
         }
 
         const error = new Error(message);
+
         error.status = response.status;
+
         throw error;
     }
+
+
+    // --------------------------------------------------
+    // JSON and binary response handling
+    // --------------------------------------------------
 
     let data = null;
 
@@ -102,6 +172,11 @@ export async function api(path, options = {}) {
     };
 }
 
+
+// --------------------------------------------------
+// Shared success and error messages
+// --------------------------------------------------
+
 export function showMessage(message, isError = false) {
     const element = document.getElementById("message");
 
@@ -113,6 +188,11 @@ export function showMessage(message, isError = false) {
             : "success";
     }
 }
+
+
+// --------------------------------------------------
+// Current authenticated user
+// --------------------------------------------------
 
 export async function loadCurrentUser() {
     const { data: user } = await api("/users/me");
@@ -126,6 +206,58 @@ export async function loadCurrentUser() {
             `${user.name} · ${user.role}`
         );
     }
+
+
+    // --------------------------------------------------
+    // Administrator-only User Management navigation
+    // --------------------------------------------------
+
+    const navigation = document.querySelector(
+        ".navigation"
+    );
+
+    const existingLink = document.getElementById(
+        "admin-users-link"
+    );
+
+    if (
+        user.role === "ADMINISTRATOR"
+        && user.is_active
+        && navigation
+    ) {
+        if (!existingLink) {
+            const link = document.createElement("a");
+
+            link.id = "admin-users-link";
+
+            link.href = "/admin/users";
+
+            link.textContent = "Users";
+
+            if (
+                window.location.pathname === "/admin/users"
+            ) {
+                link.setAttribute(
+                    "aria-current",
+                    "page"
+                );
+            }
+
+            navigation.insertBefore(
+                link,
+                element?.parentElement === navigation
+                    ? element
+                    : null,
+            );
+        }
+    } else {
+        existingLink?.remove();
+    }
+
+
+    // --------------------------------------------------
+    // Logout button
+    // --------------------------------------------------
 
     document.getElementById("logout")
         ?.addEventListener("click", logout);

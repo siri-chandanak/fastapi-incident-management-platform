@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', path='users.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="user-admin" aria-labelledby="users-heading">
+    <div class="ua-heading">
+        <div>
+            <a class="ua-back" href="/dashboard">← Incidents</a>
+            <h1 id="users-heading">User management</h1>
+            <p class="ua-muted">Manage team roles and account access.</p>
+        </div>
+        <span class="ua-admin-badge" id="ua-admin-badge" hidden>Administrator</span>
+    </div>
+
+    <p id="ua-loading" class="ua-loading" role="status">Checking access…</p>
+    <div id="ua-error" class="ua-message ua-error" role="alert" hidden></div>
+    <div id="ua-success" class="ua-message ua-success" role="status" hidden></div>
+
+    <div id="ua-content" hidden>
+        <div class="ua-stats" aria-label="User counts on this page">
+            <div class="ua-stat">
+                <span>Users on this page</span>
+                <strong id="ua-total">0</strong>
+            </div>
+            <div class="ua-stat">
+                <span>Administrators</span>
+                <strong id="ua-admins">0</strong>
+            </div>
+            <div class="ua-stat">
+                <span>Engineers</span>
+                <strong id="ua-engineers">0</strong>
+            </div>
+            <div class="ua-stat">
+                <span>Reporters</span>
+                <strong id="ua-reporters">0</strong>
+            </div>
+        </div>
+
+        <section class="ua-panel" aria-label="Registered users">
+            <div class="ua-toolbar">
+                <div class="ua-search">
+                    <label for="ua-search">Search this page</label>
+                    <input type="search" id="ua-search" placeholder="Name or email" autocomplete="off">
+                </div>
+                <div class="ua-filter">
+                    <label for="ua-role-filter">Role</label>
+                    <select id="ua-role-filter">
+                        <option value="">All roles</option>
+                        <option value="ADMINISTRATOR">Administrator</option>
+                        <option value="ENGINEER">Engineer</option>
+                        <option value="REPORTER">Reporter</option>
+                    </select>
+                </div>
+                <button type="button" id="ua-refresh" class="ua-button ua-secondary">Refresh</button>
+            </div>
+            <div class="ua-table-scroll">
+                <table class="ua-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">User</th>
+                            <th scope="col">Current role</th>
+                            <th scope="col">Change role</th>
+                            <th scope="col">Account status</th>
+                            <th scope="col">Account action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ua-rows"></tbody>
+                </table>
+            </div>
+            <p id="ua-empty" class="ua-empty" hidden>No matching users on this page.</p>
+            <div class="ua-pagination">
+                <p class="ua-muted" id="ua-page-info" aria-live="polite">Page 1</p>
+                <div class="ua-pagination-buttons">
+                    <button type="button" id="ua-previous" class="ua-button ua-secondary" disabled>Previous</button>
+                    <button type="button" id="ua-next" class="ua-button ua-secondary" disabled>Next</button>
+                </div>
+            </div>
+        </section>
+        <p class="ua-footnote">Changes are applied through the protected user administration API. Your own role and account status cannot be changed from this page.</p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', path='users.js') }}"></script>
+{% endblock %}

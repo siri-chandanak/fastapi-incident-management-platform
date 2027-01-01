@@ -127,3 +127,16 @@ async def incident_detail_page(
         },
         headers=PAGE_HEADERS,
     )
+
+
+@router.get("/admin/users", response_class=HTMLResponse)
+async def admin_users_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="users.html",
+        context={
+            "title": "User management",
+            "authenticated_shell": True,
+        },
+        headers=PAGE_HEADERS,
+    )
